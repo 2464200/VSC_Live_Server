@@ -390,9 +390,9 @@
     "id": "044",
     "titolo": "BILL'S BASIC",
     "brano": "winter wonderland",
-    "autore": "brad paisley",
+    "autore": "luke bryan & ella langley",
     "compositore": "",
-    "durata": "03:32",
+    "durata": "02:09",
     "richieste": ""
   },
   {
@@ -5262,6 +5262,51 @@
     "autore": "ella langley",
     "compositore": "",
     "durata": "03:52",
+    "richieste": ""
+  },
+  {
+    "id": "586",
+    "titolo": "HIT THE 4",
+    "brano": "hit the 4",
+    "autore": "djtexx",
+    "compositore": "",
+    "durata": "03:09",
+    "richieste": ""
+  },
+  {
+    "id": "587",
+    "titolo": "101",
+    "brano": "linda lou",
+    "autore": "the tractors",
+    "compositore": "",
+    "durata": "03.32",
+    "richieste": ""
+  },
+  {
+    "id": "588",
+    "titolo": "LONELY DRUM X'MAS",
+    "brano": "lonely drum christmas",
+    "autore": "aaron goodvin",
+    "compositore": "",
+    "durata": "03:55",
+    "richieste": ""
+  },
+  {
+    "id": "589",
+    "titolo": "A BAR SONG X'MAS",
+    "brano": "underneath the tree",
+    "autore": "kelly clarkson",
+    "compositore": "",
+    "durata": "03:49",
+    "richieste": ""
+  },
+  {
+    "id": "590",
+    "titolo": "LOVE POTION HO HO HO X'MAS",
+    "brano": "santas pants ho ho ho",
+    "autore": "djtexx",
+    "compositore": "",
+    "durata": "02:40",
     "richieste": ""
   }
 ]

@@ -36,7 +36,7 @@
     }
   },
   "files.encoding": "utf8",
-  "files.autoSave": "off",
+  "files.autoSave": "afterDelay",
   "editor.tabSize": 2,
   "editor.insertSpaces": true,
   "editor.detectIndentation": true,
