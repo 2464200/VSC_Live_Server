@@ -34,12 +34,19 @@
     branoId: ['branoid', 'idcoreografia', 'idbrano', 'idchoreography', 'choreographyid'],
     title: ['titolo', 'coreografia', 'brano', 'title', 'choreography'],
     week: ['settimana', 'week', 'sett'], course: ['sedecorso', 'corso', 'course', 'classe'],
+    courseId: ['idcorso', 'courseid'],
     level: ['livellocorso', 'livello', 'level'], choreoLevel: ['livellocoreografia', 'choreographylevel'],
     activity: ['tipoattivita', 'activity', 'tipo'], instructor: ['insegnante', 'insegnanti', 'istruttore', 'teacher', 'instructor', 'dancetrainer'],
     season: ['annoaccademico', 'stagione', 'season', 'ciclo'],
     date: ['datalezione', 'lessondate', 'date'], registeredAt: ['dataregistrazione', 'registrationdate'], sourceId: ['recordid', 'sourceid', 'idrecord', 'uuid']
   };
   const findColumn = (headers, names) => headers.findIndex((h) => names.includes(headerKey(h)));
+  function findCatalogTitleMatches(title, catalog, getTitle) {
+    const normalizeTitle = (value) => clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLocaleLowerCase('it');
+    const key = normalizeTitle(title);
+    if (!key || !Array.isArray(catalog) || typeof getTitle !== 'function') return [];
+    return catalog.filter((song) => normalizeTitle(getTitle(song)) === key);
+  }
   const parseCsv = (input, allowHeaderOnly = false) => {
     const first = String(input).split(/\r?\n/, 1)[0] || '';
     const delimiter = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
@@ -67,10 +74,8 @@
     }
     const rows = parseCsv(source, true);
     if (!rows[0]?.some((cell) => clean(cell))) throw new Error('Il foglio Google non contiene intestazioni.');
-    const secretColumns = new Set(rows[0].flatMap((header, index) =>
-      /(password|passcode|parola|secret)/i.test(headerKey(header)) ? [index] : []));
-    return rows.map((row, rowIndex) => rows[0].map((_header, index) => {
-      const value = rowIndex > 0 && secretColumns.has(index) ? '' : row[index] || '';
+    return rows.map((row) => rows[0].map((_header, index) => {
+      const value = row[index] || '';
       return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
     }).join(',')).join('\r\n');
   }
@@ -117,13 +122,12 @@
   }
   function validateCsv(csv) {
     const rows = parseCsv(csv); const headers = rows[0].map(clean);
-    const safeHeaders = headers.filter((header) => !/(password|passcode|parola|secret|codice)/i.test(headerKey(header)));
     const columns = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, findColumn(headers, names)]));
     if (columns.branoId < 0 && columns.title < 0) throw new Error('Manca una colonna ID o titolo/coreografia.');
     if (columns.week < 0) throw new Error('Manca la colonna settimana/week.');
     const valid = []; const rejected = []; const seen = new Set(); const seenSourceIds = new Set();
     rows.slice(1).forEach((cells, index) => {
-      const raw = Object.fromEntries(headers.flatMap((header, i) => safeHeaders.includes(header) ? [[header, cells[i] ?? '']] : []));
+      const raw = Object.fromEntries(headers.map((header, i) => [header, cells[i] ?? '']));
       const val = (key) => columns[key] < 0 ? '' : clean(cells[columns[key]]);
       const branoId = val('branoId'); const title = val('title'); const weekText = val('week');
       const weekMatch = weekText.match(/^\s*(\d{1,2})(?:\s|$|-)/);
@@ -134,7 +138,7 @@
       const weekYears = weekText.match(/\d{4}/g) || [];
       const explicitSeason = val('season');
       const academicSeason = explicitSeason || deriveAcademicSeason(weekText);
-      const record = { branoId, title, week, weekLabel: weekText, periodYear: weekYears.at(-1) || '', course: val('course'), level: val('level'), choreoLevel: val('choreoLevel'), activity: val('activity'), season: academicSeason, seasonSource: explicitSeason ? 'source' : academicSeason ? 'derived-september-august' : '', instructor: val('instructor'), date: val('date'), registeredAt: val('registeredAt'), sourceId: val('sourceId'), source: 'external', raw };
+      const record = { branoId, title, week, weekLabel: weekText, periodYear: weekYears.at(-1) || '', course: val('course'), courseId: val('courseId'), level: val('level'), choreoLevel: val('choreoLevel'), activity: val('activity'), season: academicSeason, seasonSource: explicitSeason ? 'source' : academicSeason ? 'derived-september-august' : '', instructor: val('instructor'), date: val('date'), registeredAt: val('registeredAt'), sourceId: val('sourceId'), source: 'external', raw };
       const key = fingerprint(record);
       if (seen.has(key) || (record.sourceId && seenSourceIds.has(record.sourceId))) { rejected.push({ row: index + 2, reason: 'duplicato nel file', raw, duplicate: true }); return; }
       seen.add(key); record.id = record.sourceId ? `source-${record.sourceId}` : stableId(key); valid.push(record);
@@ -165,12 +169,11 @@
     if (!Array.isArray(rows) || !rows.length) throw new Error('Risposta JSON senza righe Registrazioni riconoscibili.');
     const quote = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     if (Array.isArray(rows[0])) {
-      const safeIndexes = rows[0].map((header, index) => ({ header: String(header), index })).filter(({ header }) => !/(password|passcode|parola|secret|codice)/i.test(headerKey(header)));
-      if (!safeIndexes.length) throw new Error('La risposta JSON non contiene colonne importabili.');
-      return rows.map((row) => safeIndexes.map(({ index }) => quote(row[index])).join(',')).join('\n');
+      if (!rows[0].some((header) => String(header ?? '').trim())) throw new Error('La risposta JSON non contiene colonne importabili.');
+      return rows.map((row) => rows[0].map((_header, index) => quote(row[index])).join(',')).join('\n');
     }
     if (!rows[0] || typeof rows[0] !== 'object') throw new Error('Formato delle righe JSON non supportato.');
-    const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((header) => !/(password|passcode|parola|secret|codice)/i.test(headerKey(header)));
+    const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))];
     if (!headers.length) throw new Error('La risposta JSON non contiene colonne importabili.');
     return [headers.map(quote).join(','), ...rows.map((row) => headers.map((header) => quote(row[header])).join(','))].join('\n');
   }
@@ -183,10 +186,12 @@
     const newRecords = new Map(incoming.map((record) => [clean(record.id), record]));
     const added = [...newRecords.keys()].filter((id) => !oldRecords.has(id));
     const removed = [...oldRecords.keys()].filter((id) => !newRecords.has(id));
-    const changed = [...newRecords.keys()].filter((id) => oldRecords.has(id) && fingerprint(oldRecords.get(id)) !== fingerprint(newRecords.get(id)));
+    const changed = [...newRecords.keys()].filter((id) => oldRecords.has(id) &&
+      (fingerprint(oldRecords.get(id)) !== fingerprint(newRecords.get(id)) ||
+        clean(oldRecords.get(id).courseId) !== clean(newRecords.get(id).courseId)));
     return { added, removed, changed };
   }
-  function contextKey(r) { return [r.branoId, r.season, r.course, r.level, r.week].map(clean).join('\u001f'); }
+  function contextKey(r) { return [r.branoId, r.season, r.courseId, r.course, r.level, r.week].map(clean).join('\u001f'); }
   function comparisonKey(r) {
     const title = clean(r.title).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLocaleLowerCase('it');
     // Il titolo normalizzato può suggerire il confronto quando il Registro non
@@ -214,6 +219,7 @@
       else {
         const fields = ['branoId', 'title', 'course', 'level', 'week', 'season', 'instructor', 'date', 'registeredAt', 'activity', 'choreoLevel'];
         const differences = fields.filter((field) => clean(left[0][field]) !== clean(right[0][field]));
+        if (clean(left[0].courseId) && clean(right[0].courseId) && clean(left[0].courseId) !== clean(right[0].courseId)) differences.push('courseId');
         const lacksIdentityOrContext = !right[0].branoId || [...left, ...right].some((r) => !r.season || !r.course || !r.level);
         if (lacksIdentityOrContext) rows.push({ status: 'ambiguous', manual: left, external: right, differences, reason: 'associazione suggerita da ID/titolo e contesto; richiede conferma manuale' });
         else if (differences.length) rows.push({ status: 'different', manual: left, external: right, differences, reason: `differenze nei campi: ${differences.join(', ')}` });
@@ -253,6 +259,7 @@
       if (row.status === 'external-only') { row.external.forEach((record) => add(record)); continue; }
       if (row.status === 'same') {
         const record = clone(row.manual[0]);
+        record.courseId = clean(record.courseId || row.external[0].courseId);
         record.rawSources = { manual: clone(row.manual[0].raw || {}), external: clone(row.external[0].raw || {}) };
         add(record, ['manual', 'external']);
         records.at(-1).sourceReferences = { manual: row.manual[0].sourceId || row.manual[0].id, external: row.external[0].sourceId || row.external[0].id };
@@ -264,13 +271,14 @@
       if (resolution.mode === 'both') { [...row.manual, ...row.external].forEach((record) => add(record)); continue; }
       const manualRecord = row.manual[0]; const externalRecord = row.external[0];
       const combined = clone(manualRecord);
-      const fields = ['branoId', 'title', 'course', 'level', 'week', 'season', 'instructor', 'date', 'registeredAt', 'activity', 'choreoLevel'];
+      const fields = ['branoId', 'title', 'course', 'level', 'week', 'season', 'instructor', 'date', 'registeredAt', 'activity', 'choreoLevel', 'courseId'];
       for (const field of fields) {
         const choice = resolution.fields?.[field];
         if (choice === 'external') combined[field] = externalRecord[field] ?? '';
         else if (choice === 'custom') combined[field] = field === 'week' ? Number(resolution.custom[field]) : resolution.custom[field];
         else if (choice === 'manual') combined[field] = manualRecord[field] ?? '';
       }
+      if (!clean(combined.courseId)) combined.courseId = clean(externalRecord.courseId);
       combined.rawSources = { manual: clone(manualRecord.raw || {}), external: clone(externalRecord.raw || {}) };
       combined.sourceReferences = { manual: manualRecord.sourceId || manualRecord.id, external: externalRecord.sourceId || externalRecord.id };
       combined.id = `unified-${stableId(`${row.key}|${fingerprint(combined)}`)}`;
@@ -373,5 +381,5 @@
       throw new Error(`Lettura remota non verificabile: ${error.message}`);
     } finally { clearTimeout(timer); }
   }
-  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, externalPayloadToCsv, manualRecords, compareExternalSnapshot, compare, merge, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, persistUnified, backupManualSeason, restoreHistory, getRecords, readExternal };
+  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, findCatalogTitleMatches, externalPayloadToCsv, manualRecords, compareExternalSnapshot, compare, merge, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, persistUnified, backupManualSeason, restoreHistory, getRecords, readExternal };
 });

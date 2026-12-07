@@ -357,12 +357,10 @@
 
     prepareExternalPreview(csv, origin) {
       const preview = window.courseArchives.validateCsv(csv);
-      const normalizeTitle = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('it');
       const idWarning = 'ID coreografia assente; possibile associazione solo per titolo esatto e univoco';
       for (const record of preview.valid) {
         if (record.branoId) continue;
-        const titleKey = normalizeTitle(record.title);
-        const matches = (this.brani || []).filter((song) => titleKey && normalizeTitle(this.trackTitle(song)) === titleKey);
+        const matches = window.courseArchives.findCatalogTitleMatches(record.title, this.brani, (song) => this.trackTitle(song));
         record.catalogTitleMatchCount = matches.length;
         const warning = preview.ambiguous.find((item) => item.id === record.id);
         if (matches.length === 1) {
@@ -453,7 +451,7 @@
       const labels = { same: 'Coincidenti', 'manual-only': 'Solo manuale', 'external-only': 'Solo esterno', different: 'Differenze da risolvere', duplicate: 'Duplicati da risolvere', ambiguous: 'Corrispondenza dubbia' };
       const filters = Object.fromEntries([...document.querySelectorAll('[data-archive-filter-field]')].map((input) => [input.dataset.archiveFilterField, input.value.trim().toLocaleLowerCase('it')]));
       const filtered = rows.filter((row) => Object.entries(filters).every(([field, value]) => !value || [...row.manual, ...row.external].some((record) => String(record[field] ?? '').toLocaleLowerCase('it').includes(value))));
-      const fieldLabels = { branoId: 'ID coreografia', title: 'Coreografia', course: 'Corso / sede', level: 'Livello corso', week: 'Settimana', season: 'Periodo', instructor: 'Insegnante', date: 'Data lezione', registeredAt: 'Data registrazione', activity: 'Tipo attività', choreoLevel: 'Livello coreografia' };
+      const fieldLabels = { branoId: 'ID coreografia', title: 'Coreografia', course: 'Corso / sede', courseId: 'ID corso', level: 'Livello corso', week: 'Settimana', season: 'Periodo', instructor: 'Insegnante', date: 'Data lezione', registeredAt: 'Data registrazione', activity: 'Tipo attività', choreoLevel: 'Livello coreografia' };
       const conflictStatus = (row) => ['different', 'duplicate', 'ambiguous'].includes(row.status);
       const fieldControls = (row) => {
         if (row.manual.length !== 1 || row.external.length !== 1 || !row.differences?.length) return '';
@@ -471,7 +469,7 @@
         const canPickFields = row.manual.length === 1 && row.external.length === 1 && row.differences?.length;
         return `<label>Risoluzione<select data-archive-resolution="${row.key}" class="select-input"><option value="">Da risolvere</option>${row.manual.length ? `<option value="manual"${mode === 'manual' ? ' selected' : ''}>Usa record manuale</option>` : ''}${row.external.length ? `<option value="external"${mode === 'external' ? ' selected' : ''}>Usa record esterno</option>` : ''}${row.manual.length && row.external.length ? `<option value="both"${mode === 'both' ? ' selected' : ''}>Mantieni entrambi</option>` : ''}${canPickFields ? `<option value="fields"${mode === 'fields' ? ' selected' : ''}>Scegli per campo</option>` : ''}</select></label>${fieldControls(row)}`;
       };
-      const desc = (records) => records.length ? records.map((v) => `${v.title || 'Titolo mancante'} · ID ${v.branoId || 'assente'} · ${v.course || 'corso mancante'} · ${v.level || 'livello mancante'} · ${v.season || 'periodo mancante'} · settimana ${v.week ?? '?'} · ${v.instructor || 'insegnante non specificato'}`).join('\n') : '—';
+      const desc = (records) => records.length ? records.map((v) => `${v.title || 'Titolo mancante'} · ID ${v.branoId || 'assente'} · ${v.course || 'corso mancante'} · ID corso ${v.courseId || 'assente'} · ${v.level || 'livello mancante'} · ${v.season || 'periodo mancante'} · settimana ${v.week ?? '?'} · ${v.instructor || 'insegnante non specificato'}`).join('\n') : '—';
       const table = `<table class="course-records-table"><thead><tr><th>Esito / differenze</th><th>Manuale</th><th>Esterno</th><th>Corso · livello · periodo · settimana</th><th>Risoluzione</th></tr></thead><tbody>${filtered.map((row) => {
         const r = row.manual[0] || row.external[0];
         const context = `${r?.course || 'corso non specificato'} · ${r?.level || 'livello non specificato'} · ${r?.season || (r?.periodYear ? `anno ${r.periodYear}` : 'periodo non specificato')} · settimana ${r?.week ?? '?'}`;
@@ -1387,8 +1385,8 @@
     trackTitle(song) { return String(song?.titolo || song?.coreografia || song?.brano || song?.id || 'Brano senza titolo'); }
     resolveCatalogSong(record) {
       if (record.branoId) return this.findSong(record.branoId);
-      const title = String(record.title || record.trackTitle || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('it');
-      return title ? this.brani.find((song) => this.trackTitle(song).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('it') === title) || null : null;
+      const matches = window.courseArchives.findCatalogTitleMatches(record.title || record.trackTitle, this.brani, (song) => this.trackTitle(song));
+      return matches.length === 1 ? matches[0] : null;
     }
     isNonChoreographyActivity(record) {
       const activity = String(record.activity || record.raw?.activity || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('it');

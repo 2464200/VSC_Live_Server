@@ -29,10 +29,10 @@ test('reimported identical records keep deterministic IDs and do not create dupl
   assert.equal(archives.validateCsv(`${input}\n001,Alpha,BASE,38,2026/2027`).rejected.length, 1);
 });
 
-test('Registro Coreografie headers map course context, preserve the week label and never retain password columns', () => {
+test('Registro Coreografie headers map course context and preserve password columns in imported records', () => {
   const input = [
-    'Data registrazione,Insegnante,Settimana,Sede corso,Livello corso,Tipo attività,Livello coreografia,Coreografia,Password',
-    '30/10/2026,Anna Beretta,44 - Lun 26/10 – Dom 01/11/2026,Giovedì — 21:30 — ALZANO LOMBARDO,BASE,Coreografia spiegata,BASE,CHEYENNE,fixture-secret'
+    'Data registrazione,Insegnante,Settimana,Sede corso,Livello corso,Tipo attività,Livello coreografia,Coreografia,Password,_ID_CORSO',
+    '30/10/2026,Anna Beretta,44 - Lun 26/10 – Dom 01/11/2026,Giovedì — 21:30 — ALZANO LOMBARDO,BASE,Coreografia spiegata,BASE,CHEYENNE,fixture-secret,course-123'
   ].join('\n');
   const result = archives.validateCsv(input);
   assert.equal(result.valid.length, 1);
@@ -41,31 +41,40 @@ test('Registro Coreografie headers map course context, preserve the week label a
   assert.equal(record.week, 44);
   assert.equal(record.periodYear, '2026');
   assert.equal(record.course, 'Giovedì — 21:30 — ALZANO LOMBARDO');
+  assert.equal(record.courseId, 'course-123');
   assert.equal(record.level, 'BASE');
   assert.equal(record.choreoLevel, 'BASE');
   assert.equal(record.activity, 'Coreografia spiegata');
   assert.equal(record.registeredAt, '30/10/2026');
   assert.equal(record.season, '2026/2027');
   assert.equal(record.seasonSource, 'derived-september-august');
-  assert.equal(JSON.stringify(record).includes('fixture-secret'), false);
-  assert.equal(Object.keys(record.raw).some((key) => /password/i.test(key)), false);
+  assert.equal(record.raw.Password, 'fixture-secret');
 });
 
-test('JSON read adapter accepts record arrays while stripping password fields before CSV conversion', () => {
+test('catalog title lookup never resolves duplicate normalized titles to an arbitrary song', () => {
+  const catalog = [{ id: '001', title: 'Café Country' }, { id: '002', title: 'Cafe Country' }];
+  const getTitle = (song) => song.title;
+  assert.deepEqual(archives.findCatalogTitleMatches('Cafe Country', catalog, getTitle), catalog);
+  assert.equal(archives.findCatalogTitleMatches('Unknown', catalog, getTitle).length, 0);
+  const unique = [{ id: '003', title: 'Alpha' }];
+  assert.deepEqual(archives.findCatalogTitleMatches('Alpha', unique, getTitle), unique);
+});
+
+test('JSON read adapter preserves password fields in array records before CSV conversion', () => {
   const json = JSON.stringify({ records: [{ Coreografia: 'Alpha', Settimana: '44 - Lun 26/10 – Dom 01/11/2026', Password: 'fixture-secret' }] });
   const csv = archives.externalPayloadToCsv(json);
   assert.match(csv, /Coreografia/);
   assert.match(csv, /Settimana/);
-  assert.equal(csv.includes('Password'), false);
-  assert.equal(csv.includes('fixture-secret'), false);
+  assert.match(csv, /Password/);
+  assert.match(csv, /fixture-secret/);
 });
 
-test('Google sheet snapshots cover every published tab and redact password cells in the CSV archive', async () => {
+test('Google sheet snapshots cover every published tab and preserve password cells in the CSV archive', async () => {
   assert.equal(archives.GOOGLE_SHEETS.length, 9);
   const secret = archives.sanitizeSheetCsv('Insegnante,Email,Password\nAnna,anna@example.test,fixture-secret');
   assert.match(secret, /Insegnante,Email,Password/);
-  assert.match(secret, /Anna,anna@example\.test,/);
-  assert.equal(secret.includes('fixture-secret'), false);
+  assert.match(secret, /Anna,anna@example\.test,fixture-secret/);
+  assert.equal(secret.includes('fixture-secret'), true);
   assert.equal(archives.sanitizeSheetCsv('Settimana,Stato\n38,Attiva'), 'Settimana,Stato\r\n38,Attiva');
   assert.equal(archives.sanitizeSheetCsv('Ruolo,Email\r\n'), 'Ruolo,Email');
   const requested = [];
@@ -98,6 +107,14 @@ test('external snapshot comparison reports additions, removals and changed stabl
   assert.deepEqual(delta.changed, ['source-1']);
 });
 
+test('external snapshot comparison detects changes to the linked course ID', () => {
+  const delta = archives.compareExternalSnapshot(
+    [{ id: 'stable-record', courseId: 'course-123' }],
+    [{ id: 'stable-record', courseId: 'course-456' }]
+  );
+  assert.deepEqual(delta, { added: [], removed: [], changed: ['stable-record'] });
+});
+
 test('academic season derivation handles a week crossing December and January', () => {
   const result = archives.validateCsv([
     'Settimana,Sede corso,Livello corso,Coreografia',
@@ -109,11 +126,12 @@ test('academic season derivation handles a week crossing December and January', 
 
 test('merge leaves both source arrays untouched and refuses missing-context and conflicting matches', () => {
   const manual = [{ id: 'm1', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Salsa', season: '2026/2027', source: 'manual' }];
-  const external = [{ id: 'e1', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Salsa', season: '2026/2027', source: 'external' }];
+  const external = [{ id: 'e1', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Salsa', courseId: 'course-123', season: '2026/2027', source: 'external' }];
   const manualCopy = structuredClone(manual); const externalCopy = structuredClone(external);
   const merged = archives.merge(manual, external);
   assert.equal(merged.ok, true);
   assert.equal(merged.records.length, 1);
+  assert.equal(merged.records[0].courseId, 'course-123');
   assert.deepEqual(merged.records[0].provenance, ['manual', 'external']);
   assert.deepEqual(manual, manualCopy); assert.deepEqual(external, externalCopy);
   const ambiguous = archives.merge(manual, [{ ...external[0], season: '' }]);
@@ -134,7 +152,7 @@ test('title-only external suggestions are reported as ambiguous and cannot be au
 
 test('field-level merge requires an explicit choice and preserves source values and provenance', () => {
   const manual = [{ id: 'm1', source: 'manual', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: '', season: '2026/2027', instructor: '', raw: { note: 'manual' } }];
-  const external = [{ id: 'e1', source: 'external', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Giovedì · ALZANO', season: '2026/2027', instructor: 'Anna', raw: { activity: 'ripasso' } }];
+  const external = [{ id: 'e1', source: 'external', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Giovedì · ALZANO', courseId: 'course-123', season: '2026/2027', instructor: 'Anna', raw: { activity: 'ripasso' } }];
   const comparison = archives.compare(manual, external);
   assert.equal(comparison.length, 1);
   assert.equal(comparison[0].status, 'ambiguous');
@@ -145,6 +163,7 @@ test('field-level merge requires an explicit choice and preserves source values 
   assert.equal(result.ok, true);
   assert.equal(result.records.length, 1);
   assert.equal(result.records[0].course, 'Giovedì · ALZANO');
+  assert.equal(result.records[0].courseId, 'course-123');
   assert.equal(result.records[0].instructor, 'Anna');
   assert.deepEqual(result.records[0].provenance, ['manual', 'external']);
   assert.deepEqual(result.records[0].rawSources, { manual: { note: 'manual' }, external: { activity: 'ripasso' } });
