@@ -23,6 +23,7 @@ const QRCodeLib = require('qrcode');
 const { projectConfig } = require('./config/config');
 const { createChoreoProgramFileStore } = require('./Bordero/server/choreo-program-files');
 const { createChoreoProgramFileRouter } = require('./Bordero/server/choreo-program-file-routes');
+const { createDjPreselectionExportHandler } = require('./Bordero/server/dj-preselezione-export');
 const { getLocalConfigPath } = require('./config/local-config');
 const { createMachineUiPreferencesStore } = require('./config/machine-ui-preferences');
 const { createUiPreferencesRouter } = require('./Bordero/server/ui-preferences-routes');
@@ -3247,6 +3248,7 @@ app.use('/api/bordero/course-program/files', createChoreoProgramFileRouter(creat
 
 const DJ_PRESELECTION_FILE = path.join(BORDERO_DATA_DIR, 'dj-preselezione-state.json');
 const DJ_PRESELECTION_EXPORT_DIR = path.join(__dirname, 'Preselezione');
+const DJ_PRESELECTION_CSV_EXPORT_DIR = 'C:\\VSC_SERVIZIO';
 app.get('/api/dj-preselezione/state', (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
@@ -3331,6 +3333,11 @@ app.post('/api/dj-preselezione/files', (req, res) => {
         res.status(500).json({ ok: false, error: error.message });
     }
 });
+
+app.post('/api/dj-preselezione/export', createDjPreselectionExportHandler({
+    directory: DJ_PRESELECTION_CSV_EXPORT_DIR,
+    jsonToCsv: borderoJsonToCsv
+}));
 
 function escapeBorderoCsvValue(value) {
     if (value === null || value === undefined) return '';

@@ -66,6 +66,8 @@
           </select>
           <button id="btn-load-saved-playlist" class="preselect-button preselect-button-primary" type="button" title="Importa la scaletta scelta da Preselezione" disabled>Carica dalla cartella</button>
           <button id="btn-import-playlist" class="preselect-button preselect-button-primary" type="button" title="Importa un file JSON salvato da SCALETTA">Importa scaletta</button>
+          <button id="btn-export-preselection" class="preselect-button preselect-button-primary" type="button" title="Esporta i brani della lista attiva in C:\VSC_SERVIZIO" disabled>Esporta Preselezione per la serata</button>
+          <button id="btn-print-preselection" class="preselect-button preselect-button-primary" type="button" title="Stampa la lista attiva in formato A4" disabled>Stampa Preselezione per la serata</button>
           <input id="import-playlist-file" type="file" accept=".json,application/json" hidden />
           <button id="btn-refresh-archive" class="preselect-button preselect-button-quiet" type="button" title="Aggiorna l'archivio">Aggiorna</button>
         </div>
@@ -157,6 +159,20 @@
       </div>
     </main>
   </div>
+
+  <section id="preselection-print-view" class="preselection-print-view" aria-label="Stampa preselezione per la serata" hidden></section>
+
+  <dialog id="export-format-dialog" class="export-format-dialog" aria-labelledby="export-format-title">
+    <form method="dialog">
+      <h2 id="export-format-title">Esporta Preselezione per la serata</h2>
+      <p>Scegli il formato del file da creare.</p>
+      <div class="export-format-dialog-actions">
+        <button class="preselect-button preselect-button-primary" type="submit" value="csv">CSV</button>
+        <button class="preselect-button preselect-button-primary" type="submit" value="xlsx">Excel (.xlsx)</button>
+        <button class="preselect-button preselect-button-quiet" type="submit" value="cancel">Annulla</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="filter-picker-modal" class="filter-picker-modal" role="dialog" aria-modal="true" aria-labelledby="filter-picker-title" hidden>
     <div class="filter-picker-content">

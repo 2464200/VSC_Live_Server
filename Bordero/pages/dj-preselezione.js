@@ -15,6 +15,10 @@
     savedPlaylistSelect: document.getElementById('saved-playlist-select'),
     loadSavedPlaylistButton: document.getElementById('btn-load-saved-playlist'),
     importPlaylistButton: document.getElementById('btn-import-playlist'),
+    exportPreselectionButton: document.getElementById('btn-export-preselection'),
+    exportFormatDialog: document.getElementById('export-format-dialog'),
+    printPreselectionButton: document.getElementById('btn-print-preselection'),
+    printView: document.getElementById('preselection-print-view'),
     importPlaylistFile: document.getElementById('import-playlist-file'),
     deletePlaylistButton: document.getElementById('btn-delete-playlist'),
     newPlaylistForm: document.getElementById('new-playlist-form'),
@@ -153,6 +157,13 @@
   function displayNameOf(track) {
     const brano = track.brano && typeof track.brano === 'object' ? track.brano : track;
     return String(brano.titolo || brano.coreografia || brano.brano || brano.id || 'Brano senza titolo');
+  }
+
+  function trackInfoOf(selected) {
+    const selectedInfo = selected.brano && typeof selected.brano === 'object' ? selected.brano : {};
+    const trackId = selected.branoId || selected.id;
+    const catalogInfo = archiveTracks.find((item) => String(item.id) === String(trackId));
+    return { ...(catalogInfo || {}), ...selectedInfo, id: selectedInfo.id || trackId };
   }
 
   function setArchiveStatus(message, state = 'info', allowAdminLink = false) {
@@ -497,6 +508,8 @@
     elements.selectionCount.textContent = `${tracks.length} ${tracks.length === 1 ? 'brano' : 'brani'}`;
     elements.selectionEmpty.hidden = tracks.length > 0;
     elements.selectionList.hidden = tracks.length === 0;
+    elements.exportPreselectionButton.disabled = tracks.length === 0;
+    elements.printPreselectionButton.disabled = tracks.length === 0;
 
     tracks.forEach((track, index) => {
       const row = document.createElement('li');
@@ -545,6 +558,94 @@
     });
 
     renderArchive();
+  }
+
+  function printPreselection() {
+    const playlist = currentPlaylist();
+    const tracks = playlist?.tracks || [];
+    if (!tracks.length) {
+      setActionStatus('Aggiungi almeno un brano prima di stampare la preselezione.', 'error');
+      return;
+    }
+
+    const heading = document.createElement('h1');
+    heading.textContent = 'Preselezione per la serata';
+    const subtitle = document.createElement('p');
+    subtitle.className = 'preselection-print-subtitle';
+    subtitle.textContent = `${playlist.name} · ${tracks.length} ${tracks.length === 1 ? 'brano' : 'brani'} · ${new Date().toLocaleDateString('it-IT')}`;
+
+    const list = document.createElement('ol');
+    list.className = 'preselection-print-list';
+    tracks.forEach((selected, index) => {
+      const info = trackInfoOf(selected);
+      const item = document.createElement('li');
+      item.className = 'preselection-print-track';
+
+      const title = document.createElement('h2');
+      title.textContent = `${index + 1}. ${displayNameOf({ ...selected, brano: info })}`;
+      item.append(title);
+
+      const details = document.createElement('dl');
+      details.className = 'preselection-print-details';
+      Object.entries(info).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === '') return;
+        const detail = document.createElement('div');
+        detail.className = 'preselection-print-detail';
+        const label = document.createElement('dt');
+        label.textContent = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+        const content = document.createElement('dd');
+        content.textContent = typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+        detail.append(label, content);
+        details.append(detail);
+      });
+      item.append(details);
+      list.append(item);
+    });
+
+    elements.printView.replaceChildren(heading, subtitle, list);
+    window.print();
+  }
+
+  async function exportPreselection(format) {
+    const playlist = currentPlaylist();
+    const tracks = playlist?.tracks || [];
+    if (!tracks.length) {
+      setActionStatus('Aggiungi almeno un brano prima di esportare la preselezione.', 'error');
+      return;
+    }
+
+    setButtonBusy(elements.exportPreselectionButton, true, 'Esportazione...');
+    try {
+      await serverStateHydration;
+      const activePlaylist = currentPlaylist();
+      const activeTracks = activePlaylist?.tracks || [];
+      if (!activeTracks.length) {
+        setActionStatus('La lista attiva non contiene brani da esportare.', 'error');
+        return;
+      }
+
+      const rows = activeTracks.map((selected, index) => {
+        const info = trackInfoOf(selected);
+        const details = Object.fromEntries(Object.entries(info).map(([key, value]) => [
+          key,
+          value !== null && typeof value === 'object' ? JSON.stringify(value) : value
+        ]));
+        return { Ordine: index + 1, Lista: activePlaylist.name, ...details };
+      });
+      const response = await fetch('/api/dj-preselezione/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format, playlistName: activePlaylist.name, rows })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || `Errore HTTP ${response.status}`);
+      setActionStatus(`Esportati ${result.trackCount} brani in ${result.filePath}.`, 'success');
+    } catch (error) {
+      setActionStatus(`Esportazione non riuscita: ${error?.message || error}`, 'error');
+    } finally {
+      setButtonBusy(elements.exportPreselectionButton, false);
+      elements.exportPreselectionButton.disabled = (currentPlaylist()?.tracks || []).length === 0;
+    }
   }
 
   function addTrack(track) {
@@ -1109,6 +1210,15 @@
   });
 
   elements.importPlaylistButton.addEventListener('click', () => elements.importPlaylistFile.click());
+  elements.exportPreselectionButton.addEventListener('click', () => {
+    elements.exportFormatDialog.returnValue = '';
+    elements.exportFormatDialog.showModal();
+  });
+  elements.exportFormatDialog.addEventListener('close', () => {
+    const format = elements.exportFormatDialog.returnValue;
+    if (format === 'csv' || format === 'xlsx') void exportPreselection(format);
+  });
+  elements.printPreselectionButton.addEventListener('click', printPreselection);
   elements.loadSavedPlaylistButton.addEventListener('click', importSavedPlaylist);
   elements.savedPlaylistSelect.addEventListener('change', () => {
     elements.loadSavedPlaylistButton.disabled = !elements.savedPlaylistSelect.value;
