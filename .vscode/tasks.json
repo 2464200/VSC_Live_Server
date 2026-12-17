@@ -3,6 +3,7 @@
   "tasks": [
     {
       "label": "Aggiorna CSV Registro da Google Sheets",
+      "detail": "Sincronizzazione manuale; il server unificato aggiorna il Registro all'avvio e ogni ora.",
       "type": "process",
       "command": "node",
       "args": [
@@ -18,11 +19,7 @@
         "clear": false,
         "showReuseMessage": false
       },
-      "problemMatcher": [],
-      "runOptions": {
-        "runOn": "folderOpen",
-        "instanceLimit": 1
-      }
+      "problemMatcher": []
     },
     {
       "label": "Auto-startup and supervise project",

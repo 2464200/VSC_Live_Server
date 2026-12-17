@@ -67,7 +67,9 @@ function checkValues(values, sheetTitle) {
   if (values.some((row) => row.some((cell) => cell !== null && cell !== undefined && !['string', 'number', 'boolean'].includes(typeof cell)))) {
     throw new Error(`Formato cella incompatibile nella scheda «${sheetTitle}».`);
   }
-  const header = values[0].map((value) => String(value ?? '').trim());
+  // Google omette le celle vuote finali: allinea le intestazioni alla larghezza massima del foglio.
+  const width = Math.max(...values.map((row) => row.length));
+  const header = Array.from({ length: width }, (_, index) => String(values[0][index] ?? '').trim());
   if (!header.some(Boolean)) throw new Error(`Intestazioni mancanti nella scheda «${sheetTitle}».`);
   const seen = new Set(), duplicates = [];
   for (const cell of header) {
@@ -77,7 +79,6 @@ function checkValues(values, sheetTitle) {
     seen.add(key);
   }
   if (duplicates.length) throw new Error(`Intestazioni duplicate nella scheda «${sheetTitle}»: ${[...new Set(duplicates)].join(', ')}.`);
-  if (values.slice(1).some((row) => row.length > header.length)) throw new Error(`Righe con più colonne delle intestazioni nella scheda «${sheetTitle}».`);
   return header;
 }
 function compareHeaders(expected, actual, filename) {
@@ -95,17 +96,29 @@ function reliableKey(headers, rows) {
   const candidates = ['id', 'uuid', 'record id', 'record_id', 'id registrazione', 'timestamp'];
   const index = headers.findIndex((h) => candidates.includes(normalizedHeader(h)));
   if (index < 0) return null;
-  const map = new Map();
+  const map = new Map(), duplicates = new Set();
+  let missing = 0;
   for (const row of rows) {
     const key = String(row[index] ?? '').trim();
-    if (!key || map.has(key)) return null;
+    if (!key) { missing++; continue; }
+    if (map.has(key)) { duplicates.add(key); continue; }
     map.set(key, row);
   }
-  return { index, map };
+  return { index, map, duplicateCount: duplicates.size, missingCount: missing };
 }
 function compareRows(oldRows, newRows, headers) {
   const old = reliableKey(headers, oldRows), current = reliableKey(headers, newRows);
-  if (!old || !current) return { comparable: false };
+  if (!old || !current) return { comparable: false, reason: 'stable-key-missing' };
+  if (old.duplicateCount || current.duplicateCount || old.missingCount || current.missingCount) {
+    return {
+      comparable: false,
+      reason: 'stable-key-ambiguous',
+      previousDuplicateKeys: old.duplicateCount,
+      currentDuplicateKeys: current.duplicateCount,
+      previousMissingKeys: old.missingCount,
+      currentMissingKeys: current.missingCount
+    };
+  }
   let added = 0, removed = 0, changed = 0;
   for (const [key, row] of current.map) {
     if (!old.map.has(key)) added++;
@@ -125,12 +138,23 @@ async function getApiAuth() {
   if (apiKey && apiKey !== 'YOUR_API_KEY_HERE') return { apiKey };
   throw new Error('Credenziali Google mancanti: configura GOOGLE_API_KEY in Bordero/config/.env oppure GOOGLE_APPLICATION_CREDENTIALS nel file .env.');
 }
-async function getJson(url, auth, description, fetchImpl = fetch) {
+async function getJson(url, auth, description, fetchImpl = fetch, waitImpl) {
   const requestUrl = new URL(url);
   if (auth.apiKey) requestUrl.searchParams.set('key', auth.apiKey);
+  const pause = async (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const wait = typeof waitImpl === 'function' ? waitImpl : pause;
   let response;
-  try { response = await fetchImpl(requestUrl, { headers: auth.headers, signal: AbortSignal.timeout(45000) }); }
-  catch { throw new Error(`Connessione a Google Sheets non riuscita durante ${description}.`); }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { response = await fetchImpl(requestUrl, { headers: auth.headers, signal: AbortSignal.timeout(45000) }); }
+    catch {
+      if (attempt === 2) throw new Error(`Connessione a Google Sheets non riuscita durante ${description} dopo 3 tentativi.`);
+      await wait(250 * (attempt + 1));
+      continue;
+    }
+    if (response.ok || ![408, 429, 500, 502, 503, 504].includes(response.status) || attempt === 2) break;
+    await wait(250 * (attempt + 1));
+  }
+  if (!response) throw new Error(`Connessione a Google Sheets non riuscita durante ${description}.`);
   if (!response.ok) throw new Error(`Google Sheets ha negato ${description} (HTTP ${response.status}).`);
   let payload;
   try { payload = await response.json(); }
@@ -199,6 +223,17 @@ function publishTransaction(outputDir, stage, files, manifestContents, oldFiles,
     throw error;
   }
 }
+function archivePreviousSnapshots(outputDir, filenames, now = new Date()) {
+  if (!filenames.length) return null;
+  const historyRoot = path.join(outputDir, '.sync-backups');
+  fs.mkdirSync(historyRoot, { recursive: true });
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  let archiveDir = path.join(historyRoot, stamp), suffix = 2;
+  while (fs.existsSync(archiveDir)) archiveDir = path.join(historyRoot, `${stamp}-${suffix++}`);
+  fs.mkdirSync(archiveDir);
+  for (const filename of filenames) fs.copyFileSync(path.join(outputDir, filename), path.join(archiveDir, filename));
+  return path.relative(outputDir, archiveDir);
+}
 function acquireLock(outputDir) {
   const lockPath = path.join(outputDir, '.registro-sync.lock');
   try { const fd = fs.openSync(lockPath, 'wx'); fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, created: new Date().toISOString() })); return () => { try { fs.closeSync(fd); } catch {} try { fs.unlinkSync(lockPath); } catch {} }; }
@@ -213,42 +248,42 @@ async function syncRegistro(dependencies = {}) {
     const resolveAuth = dependencies.getApiAuth || getApiAuth, resolveSheets = dependencies.listSheets || listSheets, resolveValues = dependencies.fetchSheetValues || fetchSheetValues;
     const oldFiles = previousManifest(outputDir), auth = await resolveAuth(), sheets = await resolveSheets(auth);
     if (!Array.isArray(sheets) || !sheets.length) throw new Error('Google Sheets non ha restituito schede valide.');
-    const usedNames = new Set(), files = new Map(), differences = [], rowChanges = [];
+    const usedNames = new Set(), files = new Map(), differences = [], rowChanges = [], schemaChangedFiles = new Set();
     for (const sheet of sheets) {
       if (!sheet?.title) throw new Error('Google Sheets ha restituito una scheda senza nome.');
       const filename = safeFilename(sheet.title, usedNames), values = await resolveValues(sheet, auth);
       if (!Array.isArray(values) || !values.every(Array.isArray)) throw new Error(`Formato incompatibile nella scheda «${sheet.title}»: attesa una matrice di celle.`);
       const target = path.join(outputDir, filename);
       if (!values.length) {
-        if (oldFiles.includes(filename) && fs.existsSync(target)) {
-          files.set(filename, { contents: fs.readFileSync(target), rowCount: null, preserved: true });
-          continue;
-        }
-        throw new Error(`La scheda «${sheet.title}» non restituisce le intestazioni e non esiste uno snapshot CSV precedente.`);
+        throw new Error(`La scheda «${sheet.title}» non restituisce le intestazioni: lo snapshot precedente è stato preservato.`);
       }
       const header = checkValues(values, sheet.title);
       if (fs.existsSync(target)) {
         const localRows = validateCsvFile(filename, fs.readFileSync(target));
-        differences.push(...compareHeaders(localRows[0], header, filename));
-        if (localRows.length > 1 && values.length > 1) {
+        const headerDifferences = compareHeaders(localRows[0], header, filename);
+        if (headerDifferences.length) schemaChangedFiles.add(filename);
+        differences.push(...headerDifferences);
+        if (!headerDifferences.length && localRows.length > 1 && values.length > 1) {
           const counts = compareRows(localRows.slice(1), values.slice(1), localRows[0]);
           if (counts.comparable && (counts.added || counts.removed || counts.changed)) rowChanges.push({ filename, ...counts });
         }
       }
       if (!hasDataRows(values)) {
-        if (oldFiles.includes(filename) && fs.existsSync(target)) {
-          // Una scheda priva di righe può essere legittima o una risposta incompleta: conserva lo snapshot valido.
-          files.set(filename, { contents: fs.readFileSync(target), rowCount: null, preserved: true });
-        } else files.set(filename, { contents: valuesToCsv(values), rowCount: 0 });
+        // Un foglio con intestazioni ma senza righe è vuoto: pubblica le intestazioni e archivia lo snapshot sostituito.
+        files.set(filename, { contents: valuesToCsv(values), rowCount: 0 });
       } else files.set(filename, { contents: valuesToCsv(values), rowCount: values.length - 1 });
     }
-    if (differences.length) {
-      const error = new Error('La struttura delle intestazioni Google non coincide con i CSV locali.');
-      error.diagnostics = { status: 'confirmed', explainsFailure: true, differences, rowChanges };
-      throw error;
+    // Non perdere snapshot locali di schede che Google non restituisce più.
+    for (const filename of oldFiles) {
+      const target = path.join(outputDir, filename);
+      if (files.has(filename) || !fs.existsSync(target)) continue;
+      const contents = fs.readFileSync(target);
+      validateCsvFile(filename, contents);
+      files.set(filename, { contents, rowCount: null, preserved: true, sourceMissing: true });
     }
     const staging = fs.mkdtempSync(path.join(outputDir, '.registro-sync-'));
     let retainStaging = false;
+    let archivedSnapshots = null;
     try {
       const stageWrite = dependencies.writeFileSync || writeFile;
       for (const [filename, file] of files) {
@@ -258,12 +293,25 @@ async function syncRegistro(dependencies = {}) {
       const manifest = `${JSON.stringify({ source: SHEET_ID, files: [...files.keys()].sort() }, null, 2)}\n`;
       stageWrite(path.join(staging, MANIFEST), manifest);
       JSON.parse(fs.readFileSync(path.join(staging, MANIFEST), 'utf8'));
+      // Conserva una copia ripristinabile di ogni CSV che i dati correnti sostituiranno.
+      const changedFiles = [...files].filter(([filename, file]) => {
+        const target = path.join(outputDir, filename);
+        if (!fs.existsSync(target)) return false;
+        const nextContents = Buffer.isBuffer(file.contents) ? file.contents : Buffer.from(file.contents);
+        return !fs.readFileSync(target).equals(nextContents);
+      }).map(([filename]) => filename);
+      archivedSnapshots = archivePreviousSnapshots(outputDir, changedFiles);
       try { (dependencies.publishTransaction || publishTransaction)(outputDir, staging, files, manifest, oldFiles, dependencies); }
       catch (error) { retainStaging = Boolean(error.rollbackErrors?.length); throw error; }
     } finally { if (!retainStaging) fs.rmSync(staging, { recursive: true, force: true }); }
     console.log(`Registro aggiornato: ${files.size} CSV da Google Sheets.`);
-    for (const [filename, file] of files) console.log(`  ${filename}: ${file.preserved ? 'snapshot precedente mantenuto' : `${file.rowCount} righe`}`);
-    return { success: true, source: SHEET_ID, files: [...files].map(([filename, file]) => ({ filename, rows: file.rowCount })), fileCount: files.size, totalRows: [...files.values()].reduce((total, file) => total + (file.rowCount || 0), 0), rowChanges };
+    for (const [filename, file] of files) console.log(`  ${filename}: ${file.sourceMissing ? 'scheda assente su Google; snapshot conservato' : file.preserved ? 'scheda vuota; snapshot precedente mantenuto' : `${file.rowCount} righe`}`);
+    if (differences.length) {
+      console.warn('Schema Google assimilato dopo aver archiviato gli snapshot precedenti:');
+      for (const difference of differences) console.warn(`  ${difference}`);
+    }
+    if (archivedSnapshots) console.log(`Snapshot precedenti archiviati in: ${path.join(outputDir, archivedSnapshots)}`);
+    return { success: true, source: SHEET_ID, files: [...files].map(([filename, file]) => ({ filename, rows: file.rowCount, preserved: Boolean(file.preserved) })), fileCount: files.size, totalRows: [...files.values()].reduce((total, file) => total + (file.rowCount || 0), 0), rowChanges, schemaChanges: differences, archivedSnapshots };
   } finally { unlock(); }
 }
 
@@ -287,7 +335,12 @@ async function diagnoseFailure(error, dependencies = {}) {
       if (localRows.length > 1 && values.length > 1) {
         const counts = compareRows(localRows.slice(1), values.slice(1), localRows[0]);
         if (counts.comparable && (counts.added || counts.removed || counts.changed)) rowChanges.push({ filename, ...counts });
-        else if (!counts.comparable) partial.push(`${filename} — righe non confrontabili per chiave affidabile.`);
+        else if (!counts.comparable) {
+          const reason = counts.reason === 'stable-key-ambiguous'
+            ? `chiavi duplicate (precedente ${counts.previousDuplicateKeys}, attuale ${counts.currentDuplicateKeys}) o mancanti (precedente ${counts.previousMissingKeys}, attuale ${counts.currentMissingKeys})`
+            : 'chiave stabile non disponibile';
+          partial.push(`${filename} — righe non confrontabili: ${reason}; nessun record è stato eliminato.`);
+        }
       }
     }
     const confirmed = differences.length > 0;

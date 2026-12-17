@@ -140,11 +140,18 @@ function Update-StartupProcessIds {
 
 function Start-ProjectElectron {
     Write-Host '[supervisor] Avvio Electron dual monitor...'
-    $process = Start-ProcessSafe -FilePath $electronCommand `
-        -ArgumentList @($electronMain) `
-        -WorkingDirectory $rootPath `
-        -WindowStyle Hidden `
-        -PassThru
+    # Prevent VS Code's Node runtime flag from making Electron exit as plain Node.
+    $electronRunAsNode = $env:ELECTRON_RUN_AS_NODE
+    try {
+        Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+        $process = Start-ProcessSafe -FilePath $electronCommand `
+            -ArgumentList @($electronMain) `
+            -WorkingDirectory $rootPath `
+            -WindowStyle Hidden `
+            -PassThru
+    } finally {
+        if ($null -ne $electronRunAsNode) { $env:ELECTRON_RUN_AS_NODE = $electronRunAsNode }
+    }
 
     if (-not $process) {
         throw 'Impossibile avviare Electron dual monitor.'

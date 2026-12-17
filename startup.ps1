@@ -222,7 +222,15 @@ function Start-MonitorLaunchers {
 
     Write-Host "Avvio Electron dual monitor..."
     try {
-        $proc = Start-ProcessSafe -FilePath $electronCmd -ArgumentList @($electronMain) -WorkingDirectory $RootPath -WindowStyle Hidden -PassThru
+        # VS Code's extension host may set this variable for its own Node runtime.
+        # Electron inherits it unless it is cleared, then runs as plain Node and exits.
+        $electronRunAsNode = $env:ELECTRON_RUN_AS_NODE
+        try {
+            Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+            $proc = Start-ProcessSafe -FilePath $electronCmd -ArgumentList @($electronMain) -WorkingDirectory $RootPath -WindowStyle Hidden -PassThru
+        } finally {
+            if ($null -ne $electronRunAsNode) { $env:ELECTRON_RUN_AS_NODE = $electronRunAsNode }
+        }
         if (-not $proc) {
             Write-Host "AVVISO: impossibile avviare Electron dual monitor" -ForegroundColor Yellow
             return $null
