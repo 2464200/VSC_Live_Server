@@ -3,7 +3,9 @@ const djStatsState = {
   visibleStats: [],
   log: [],
   query: '',
-  refreshTimer: null
+  refreshTimer: null,
+  refreshInProgress: false,
+  eventSource: null
 };
 
 function normalizeDjName(name) {
@@ -164,15 +166,53 @@ function bindSearch() {
 }
 
 function startPolling() {
-  if (djStatsState.refreshTimer) clearInterval(djStatsState.refreshTimer);
+  if (djStatsState.refreshTimer) return;
   djStatsState.refreshTimer = setInterval(async () => {
-    if (!EventiState.shouldRefresh()) return;
+    if (djStatsState.refreshInProgress || !EventiState.shouldRefresh()) return;
+    djStatsState.refreshInProgress = true;
     try {
       await refreshDjStats();
     } catch (error) {
       console.error('Errore autorefresh statistiche DJ:', error);
+    } finally {
+      djStatsState.refreshInProgress = false;
     }
   }, 15000);
+}
+
+function stopPolling() {
+  if (djStatsState.refreshTimer) clearInterval(djStatsState.refreshTimer);
+  djStatsState.refreshTimer = null;
+}
+
+async function startLiveUpdates() {
+  if (typeof EventSource === 'undefined') {
+    startPolling();
+    return;
+  }
+
+  try {
+    const url = await apiUrl(`/stream?ts=${Date.now()}`);
+    const source = new EventSource(url);
+    djStatsState.eventSource = source;
+    source.addEventListener('refresh', async () => {
+      if (djStatsState.refreshInProgress || !EventiState.shouldRefresh()) return;
+      djStatsState.refreshInProgress = true;
+      try { await refreshDjStats(); }
+      catch (error) { console.error('Errore refresh SSE statistiche DJ:', error); }
+      finally { djStatsState.refreshInProgress = false; }
+    });
+    source.onopen = stopPolling;
+    source.onerror = startPolling;
+    window.addEventListener('pagehide', () => {
+      stopPolling();
+      source.close();
+      if (djStatsState.eventSource === source) djStatsState.eventSource = null;
+    }, { once: true });
+  } catch (error) {
+    console.warn('SSE Eventi non disponibile; attivo il polling di recupero:', error);
+    startPolling();
+  }
 }
 
 async function initDjStatsPage() {
@@ -187,7 +227,7 @@ async function initDjStatsPage() {
   try {
     bindSearch();
     await refreshDjStats();
-    startPolling();
+    await startLiveUpdates();
   } catch (error) {
     console.error('Errore caricamento statistiche DJ:', error);
     showListaMessage('dj-stats-list', `Errore caricamento dati: ${error.message}`, true);

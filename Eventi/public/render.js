@@ -7,6 +7,8 @@ const renderState = {
   query: '',
   showOnlySelectedDj: false,
   refreshTimer: null,
+  refreshInProgress: false,
+  eventSource: null,
   isUpdating: false
 };
 
@@ -250,15 +252,53 @@ function bindSelectedDjFilter() {
 }
 
 function startPolling() {
-  if (renderState.refreshTimer) clearInterval(renderState.refreshTimer);
+  if (renderState.refreshTimer) return;
   renderState.refreshTimer = setInterval(async () => {
-    if (renderState.isUpdating || !EventiState.shouldRefresh()) return;
+    if (renderState.isUpdating || renderState.refreshInProgress || !EventiState.shouldRefresh()) return;
     try {
+      renderState.refreshInProgress = true;
       await refreshData();
     } catch (error) {
       console.error('Errore autorefresh:', error);
+    } finally {
+      renderState.refreshInProgress = false;
     }
-  }, 1000);
+  }, 15000);
+}
+
+function stopPolling() {
+  if (renderState.refreshTimer) clearInterval(renderState.refreshTimer);
+  renderState.refreshTimer = null;
+}
+
+async function startLiveUpdates() {
+  if (typeof EventSource === 'undefined') {
+    startPolling();
+    return;
+  }
+
+  try {
+    const url = await apiUrl(`/stream?ts=${Date.now()}`);
+    const source = new EventSource(url);
+    renderState.eventSource = source;
+    source.addEventListener('refresh', async () => {
+      if (renderState.isUpdating || renderState.refreshInProgress || !EventiState.shouldRefresh()) return;
+      renderState.refreshInProgress = true;
+      try { await refreshData(); }
+      catch (error) { console.error('Errore refresh SSE:', error); }
+      finally { renderState.refreshInProgress = false; }
+    });
+    source.onopen = stopPolling;
+    source.onerror = startPolling;
+    window.addEventListener('pagehide', () => {
+      stopPolling();
+      source.close();
+      if (renderState.eventSource === source) renderState.eventSource = null;
+    }, { once: true });
+  } catch (error) {
+    console.warn('SSE Eventi non disponibile; attivo il polling di recupero:', error);
+    startPolling();
+  }
 }
 
 async function renderLista(filtro) {
@@ -276,7 +316,7 @@ async function renderLista(filtro) {
   try {
     bindSearch();
     await refreshData();
-    startPolling();
+    await startLiveUpdates();
   } catch (error) {
     console.error('Errore renderLista:', error);
     const container = document.getElementById('lista-render');

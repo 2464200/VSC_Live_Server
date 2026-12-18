@@ -24,6 +24,7 @@ test('Elenco Richieste shows source names and dates, including responses without
     'richieste-count': { textContent: '' }
   };
   let statusCalls = 0;
+  let waitCalls = 0;
   const context = {
     URL,
     window: { location: { href: 'http://localhost:5500/Bordero/pages/elenco-richieste.html' } },
@@ -45,6 +46,10 @@ test('Elenco Richieste shows source names and dates, including responses without
           }
         };
       }
+      if (String(url).includes('/api/bordero/sync-google/wait')) {
+        waitCalls += 1;
+        return { ok: true, async json() { return { ok: true, state: { inProgress: false } }; } };
+      }
 
       return {
         ok: true,
@@ -53,9 +58,6 @@ test('Elenco Richieste shows source names and dates, including responses without
         }
       };
     },
-    setTimeout: (callback) => {
-      callback();
-    }
   };
 
   vm.runInNewContext(
@@ -82,7 +84,8 @@ test('Elenco Richieste shows source names and dates, including responses without
   page.requested = page.getUniqueRequestedBrani(page.brani);
   page.renderRequested();
 
-  assert.equal(statusCalls, 2);
+  assert.equal(statusCalls, 1);
+  assert.equal(waitCalls, 1);
   assert.deepEqual(
     Array.from(page.requested, (brano) => brano.id),
     ['024', '019', '015', '507']

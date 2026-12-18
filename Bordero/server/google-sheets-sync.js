@@ -267,6 +267,11 @@ function buildGoogleRangeCandidates(range) {
   return [...candidates];
 }
 
+function isGoogleQuotaOrServerError(error) {
+  const status = Number(error?.response?.status || error?.statusCode || error?.status || error?.code);
+  return status === 429 || status >= 500;
+}
+
 function fetchSheetDataKey(spreadsheetId, range) {
   return new Promise((resolve, reject) => {
     if (!API_KEY) {
@@ -294,17 +299,19 @@ function fetchSheetDataKey(spreadsheetId, range) {
             if (res.statusCode !== 200) {
               const errorMsg = json.error?.message || `HTTP ${res.statusCode}`;
               lastError = new Error(errorMsg);
+              lastError.statusCode = res.statusCode;
+              if (res.statusCode !== 400) return reject(lastError);
               return tryCandidate(index + 1);
             }
             resolve(json.values || []);
           } catch (err) {
             lastError = new Error(`Parse error: ${err.message}`);
-            tryCandidate(index + 1);
+            reject(lastError);
           }
         });
       }).on('error', (err) => {
         lastError = err;
-        tryCandidate(index + 1);
+        reject(lastError);
       });
     };
 
@@ -372,6 +379,9 @@ async function fetchSheetDataServiceAccount(spreadsheetId, range) {
       return response.data.values || [];
     } catch (err) {
       lastError = err;
+      if (isGoogleQuotaOrServerError(err)) throw err;
+      const status = Number(err?.response?.status || err?.statusCode || err?.status || err?.code);
+      if (status !== 400) throw err;
     }
   }
 
@@ -383,6 +393,7 @@ async function fetchSheetData(spreadsheetId, range) {
     try {
       return await fetchSheetDataServiceAccount(spreadsheetId, range);
     } catch (err) {
+      if (isGoogleQuotaOrServerError(err)) throw err;
       console.warn(`⚠️ Service Account fallito: ${err.message}`);
     }
   }
@@ -869,6 +880,10 @@ async function syncSheet(sheet, dependencies = {}) {
     console.log(`   ✅ ${sheet.output} (${values.length} righe) [Google Sheets API]`);
     return { success: true, rows: values.length, file: filePath };
   } catch (apiError) {
+    if (isGoogleQuotaOrServerError(apiError)) {
+      console.warn(`   ⏳ Sync ${sheet.name} rinviato dopo risposta Google HTTP ${apiError.statusCode || apiError.status || apiError.code}.`);
+      return { success: false, rows: 0, error: apiError.message, retryable: true };
+    }
     if (Array.isArray(sheet.mergeSources) && sheet.mergeSources.length > 0) {
       console.warn(`   ❌ Sync ${sheet.name} non completato: ${apiError.message}`);
       return { success: false, rows: 0, error: apiError.message };

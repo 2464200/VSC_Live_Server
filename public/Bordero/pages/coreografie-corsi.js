@@ -244,45 +244,77 @@
 
       this.googleSheetsRefreshPromise = (async () => {
         const archives = window.courseArchives;
-        const sheets = await archives.readGoogleSheets();
-        const registrationSheet = sheets.find((sheet) => sheet.key === 'registrazioni');
-        if (!registrationSheet) throw new Error('Il foglio Registrazioni non è stato trovato.');
-        const origin = `Google Sheet · ${registrationSheet.label}`;
-        const preview = this.prepareExternalPreview(registrationSheet.csv, origin);
-        if (!preview.valid.length) throw new Error('La fonte Google non contiene registrazioni valide; la copia precedente è stata conservata.');
-
-        const syncedAt = new Date().toISOString();
-        let fileArchive = null;
-        let fileArchiveError = '';
-        try { fileArchive = await this.saveGoogleSheetFiles(sheets, syncedAt); }
-        catch (error) { fileArchiveError = error.message; }
-
-        const activeBeforeRefresh = archives.getActive();
-        const hadExternal = Boolean(archives.read().external);
-        const activate = !automatic || (!hadExternal && archives.getActive() === 'manual');
-        const snapshot = archives.persistExternal({ ...preview, origin }, { activate });
-        let unifiedNote = '';
-        if (automatic && activeBeforeRefresh === 'unified') {
-          const merged = archives.merge(archives.manualRecords(this.store.getState()), snapshot.records);
-          if (merged.ok) {
-            archives.persistUnified(merged.records, merged.picks);
-            unifiedNote = ' Archivio A+B aggiornato automaticamente.';
-          } else {
-            unifiedNote = ` Archivio A+B invariato: ${merged.conflicts.length} conflitti richiedono una risoluzione nella sezione archivi.`;
+        const readSheets = async () => {
+          const currentArchiveState = archives.read();
+          const currentSync = currentArchiveState.googleSheetsSync;
+          const currentExternal = currentArchiveState.external;
+          const syncedAt = Date.parse(currentSync?.syncedAt || '');
+          const autoCacheTtlMs = 5 * 60 * 1000;
+          if (automatic && currentExternal?.records?.length && Number.isFinite(syncedAt) && Date.now() - syncedAt >= 0 && Date.now() - syncedAt < autoCacheTtlMs) {
+            await this.renderGoogleSheetFiles();
+            this.renderArchiveMetadata();
+            return { cached: true, sheets: [], snapshot: archives.read().external, fileArchive: null };
           }
+
+          // All'apertura serve aggiornare il registro delle registrazioni. Gli altri
+          // otto CSV vengono acquisiti solo con il refresh completo richiesto dall'utente.
+          const sheets = await archives.readGoogleSheets(undefined, {
+            onlyKeys: automatic ? ['registrazioni'] : null,
+            concurrency: 3
+          });
+          return { cached: false, sheets };
+        };
+
+        const performRefresh = async () => {
+          const { cached, sheets, snapshot: cachedSnapshot, fileArchive: cachedArchive } = await readSheets();
+          if (cached) {
+            this.setArchiveMessage(`Fogli Google aggiornati il ${new Date(archives.read().googleSheetsSync.syncedAt).toLocaleString('it-IT')}; uso la copia locale recente.`);
+            return { cached: true, sheets, snapshot: cachedSnapshot, fileArchive: cachedArchive };
+          }
+          const registrationSheet = sheets.find((sheet) => sheet.key === 'registrazioni');
+          if (!registrationSheet) throw new Error('Il foglio Registrazioni non è stato trovato.');
+          const origin = `Google Sheet · ${registrationSheet.label}`;
+          const preview = this.prepareExternalPreview(registrationSheet.csv, origin);
+          if (!preview.valid.length) throw new Error('La fonte Google non contiene registrazioni valide; la copia precedente è stata conservata.');
+
+          const syncedAt = new Date().toISOString();
+          let fileArchive = null;
+          let fileArchiveError = '';
+          try { fileArchive = await this.saveGoogleSheetFiles(sheets, syncedAt); }
+          catch (error) { fileArchiveError = error.message; }
+
+          const activeBeforeRefresh = archives.getActive();
+          const hadExternal = Boolean(archives.read().external);
+          const activate = !automatic || (!hadExternal && archives.getActive() === 'manual');
+          const snapshot = archives.persistExternal({ ...preview, origin }, { activate });
+          let unifiedNote = '';
+          if (automatic && activeBeforeRefresh === 'unified') {
+            const merged = archives.merge(archives.manualRecords(this.store.getState()), snapshot.records);
+            if (merged.ok) {
+              archives.persistUnified(merged.records, merged.picks);
+              unifiedNote = ' Archivio A+B aggiornato automaticamente.';
+            } else {
+              unifiedNote = ` Archivio A+B invariato: ${merged.conflicts.length} conflitti richiedono una risoluzione nella sezione archivi.`;
+            }
+          }
+          archives.persistGoogleSheetsSync({
+            syncedAt, sheets: sheets.length, files: fileArchive?.files || [],
+            directory: fileArchive?.directory || '', fileArchiveAvailable: Boolean(fileArchive), fileArchiveError
+          });
+          await this.renderGoogleSheetFiles();
+          this.renderArchiveMetadata();
+          this.renderSelectedSeason();
+          const archiveNote = fileArchive
+            ? `${fileArchive.files.length} CSV salvati in ${fileArchive.directory}.`
+            : `Avviso: ${fileArchiveError}`;
+          this.setArchiveMessage(`Aggiornati ${sheets.length} fogli Google. Archivio esterno aggiornato: ${snapshot.records.length} registrazioni valide, ${preview.delta.added.length} nuove, ${preview.delta.changed.length} modificate, ${preview.delta.removed.length} rimosse.${unifiedNote} ${archiveNote} La versione precedente è recuperabile.`);
+          return { sheets, snapshot, fileArchive };
+        };
+
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return navigator.locks.request('bordero-google-sheets-refresh', performRefresh);
         }
-        archives.persistGoogleSheetsSync({
-          syncedAt, sheets: sheets.length, files: fileArchive?.files || [],
-          directory: fileArchive?.directory || '', fileArchiveAvailable: Boolean(fileArchive), fileArchiveError
-        });
-        await this.renderGoogleSheetFiles();
-        this.renderArchiveMetadata();
-        this.renderSelectedSeason();
-        const archiveNote = fileArchive
-          ? `${fileArchive.files.length} CSV salvati in ${fileArchive.directory}.`
-          : `Avviso: ${fileArchiveError}`;
-        this.setArchiveMessage(`Aggiornati ${sheets.length} fogli Google. Archivio esterno aggiornato: ${snapshot.records.length} registrazioni valide, ${preview.delta.added.length} nuove, ${preview.delta.changed.length} modificate, ${preview.delta.removed.length} rimosse.${unifiedNote} ${archiveNote} La versione precedente è recuperabile.`);
-        return { sheets, snapshot, fileArchive };
+        return performRefresh();
       })();
 
       try { return await this.googleSheetsRefreshPromise; }

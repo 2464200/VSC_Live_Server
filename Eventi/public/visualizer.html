@@ -364,16 +364,6 @@
       };
     }
 
-    async function waitForVisualizerDeps() {
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        if (typeof fetchJSON === 'function' && window.EventiState) {
-          return;
-        }
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-      throw new Error('Dipendenze del visualizer non inizializzate');
-    }
-
     async function refreshVisualizer() {
       try {
         const [brani, log] = await Promise.all([
@@ -402,7 +392,16 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await waitForVisualizerDeps();
+      if (typeof fetchJSON !== 'function' || !window.EventiState) {
+        setView({
+          title: 'Visualizer non disponibile',
+          subtitle: 'Le dipendenze del modulo Eventi non sono state caricate.',
+          dj: '--', stateLabel: 'Errore', nextTrack: 'Ricarica la pagina',
+          message: 'Controlla la connessione e riprova.', lastUpdate: '--',
+          badge: 'Errore', badgeVariant: 'warn'
+        });
+        return;
+      }
       await refreshVisualizer();
       setInterval(() => {
         if (!EventiState.shouldRefresh()) return;

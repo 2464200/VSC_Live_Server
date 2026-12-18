@@ -30,8 +30,10 @@
       this.eventSource = null;
       this.requestStateEventSource = null;
       this.requestStatePollingTimer = null;
+      this.requestStatePollingDelayMs = 3000;
       this.requestStateLastUpdatedAt = null;
       this.pollingTimer = null;
+      this.pollingDelayMs = 2500;
       this.lastStateTimestamp = null;
       this.latestCloudState = null;
       this.hasFreshCloudState = false;
@@ -140,12 +142,18 @@
 
     startRequestStateListener() {
       const refresh = () => this.fetchRequestStateDirect();
-      if (typeof EventSource !== 'undefined') {
+      const clearFallback = () => {
+        if (this.requestStatePollingTimer) clearTimeout(this.requestStatePollingTimer);
+        this.requestStatePollingTimer = null;
+        this.requestStatePollingDelayMs = 3000;
+      };
+      if (typeof window.EventSource !== 'undefined') {
         try {
-          this.requestStateEventSource = new EventSource(this.getDbEndpoint());
+          this.requestStateEventSource = new window.EventSource(this.getDbEndpoint());
           this.requestStateEventSource.addEventListener('put', refresh);
           this.requestStateEventSource.addEventListener('patch', refresh);
           this.requestStateEventSource.onerror = () => this.ensureRequestStatePolling();
+          this.requestStateEventSource.onopen = clearFallback;
         } catch (error) {
           console.warn('[FirebaseCloudClient] Listener richieste non disponibile, uso polling:', error);
           this.ensureRequestStatePolling();
@@ -155,18 +163,36 @@
       }
 
       refresh();
+      const onVisibilityChange = () => {
+        if (document.hidden || !this.requestStatePollingTimer) return;
+        clearTimeout(this.requestStatePollingTimer);
+        this.requestStatePollingTimer = null;
+        this.ensureRequestStatePolling(0);
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
       window.addEventListener('pagehide', () => {
         this.requestStateEventSource?.close();
-        if (this.requestStatePollingTimer) {
-          clearInterval(this.requestStatePollingTimer);
-          this.requestStatePollingTimer = null;
-        }
+        clearFallback();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
       }, { once: true });
     }
 
-    ensureRequestStatePolling() {
+    ensureRequestStatePolling(delayMs = this.requestStatePollingDelayMs) {
       if (this.requestStatePollingTimer) return;
-      this.requestStatePollingTimer = setInterval(() => this.fetchRequestStateDirect(), 3000);
+      const streamOpen = this.requestStateEventSource?.readyState === 1;
+      if (streamOpen) return;
+      const delay = document.hidden ? Math.max(delayMs, 30000) : Math.max(0, delayMs);
+      this.requestStatePollingTimer = setTimeout(async () => {
+        this.requestStatePollingTimer = null;
+        if (this.requestStateEventSource?.readyState === 1) return;
+        try { await this.fetchRequestStateDirect(); } catch (_) {}
+        if (this.requestStateEventSource?.readyState === 1) {
+          this.requestStatePollingDelayMs = 3000;
+          return;
+        }
+        this.requestStatePollingDelayMs = Math.min(Math.max(delayMs, 3000) * 2, 30000);
+        this.ensureRequestStatePolling(this.requestStatePollingDelayMs);
+      }, delay);
     }
 
     async fetchRequestStateDirect() {
@@ -582,9 +608,9 @@
       const endpoint = this.getDbEndpoint();
 
       // Prova prima con EventSource (standard SSE Firebase Realtime Database)
-      if (typeof EventSource !== 'undefined') {
+      if (typeof window.EventSource !== 'undefined') {
         try {
-          this.eventSource = new EventSource(endpoint);
+          this.eventSource = new window.EventSource(endpoint);
 
           this.eventSource.addEventListener('put', (event) => {
             try {
@@ -612,6 +638,7 @@
 
           this.eventSource.onopen = () => {
             this.isConnected = true;
+            this.stopCloudStatePolling();
             this.updateStatusBadge(true, '🟢 Cloud Live');
           };
 
@@ -631,13 +658,40 @@
 
       // Fetch iniziale immediata
       this.fetchCloudStateDirect();
+      const onVisibilityChange = () => {
+        if (document.hidden || !this.pollingTimer) return;
+        this.stopCloudStatePolling();
+        this.ensurePollingFallback(0);
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('pagehide', () => {
+        this.eventSource?.close();
+        this.stopCloudStatePolling();
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }, { once: true });
     }
 
-    ensurePollingFallback() {
+    stopCloudStatePolling() {
+      if (this.pollingTimer) clearTimeout(this.pollingTimer);
+      this.pollingTimer = null;
+      this.pollingDelayMs = 2500;
+    }
+
+    ensurePollingFallback(delayMs = this.pollingDelayMs) {
       if (this.pollingTimer) return;
-      this.pollingTimer = setInterval(() => {
-        this.fetchCloudStateDirect();
-      }, 2500);
+      if (this.eventSource?.readyState === 1) return;
+      const delay = document.hidden ? Math.max(delayMs, 30000) : Math.max(0, delayMs);
+      this.pollingTimer = setTimeout(async () => {
+        this.pollingTimer = null;
+        if (this.eventSource?.readyState === 1) return;
+        try { await this.fetchCloudStateDirect(); } catch (_) {}
+        if (this.eventSource?.readyState === 1) {
+          this.pollingDelayMs = 2500;
+          return;
+        }
+        this.pollingDelayMs = Math.min(Math.max(delayMs, 2500) * 2, 30000);
+        this.ensurePollingFallback(this.pollingDelayMs);
+      }, delay);
     }
 
     async fetchCloudStateDirect() {

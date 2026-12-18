@@ -85,6 +85,11 @@ test('Google sheet snapshots cover every published tab and preserve password cel
   assert.equal(sheets.length, 9);
   assert.equal(requested.length, 9);
   assert.equal(sheets.find((sheet) => sheet.key === 'registrazioni').csv, 'Colonna,Valore\r\nDato,1');
+  const automaticSheets = await archives.readGoogleSheets(async () => ({
+    ok: true,
+    text: async () => 'Colonna,Valore\nDato,1'
+  }), { onlyKeys: ['registrazioni'], concurrency: 1 });
+  assert.deepEqual(automaticSheets.map((sheet) => sheet.key), ['registrazioni']);
   await assert.rejects(() => archives.readGoogleSheets(async () => ({ ok: false, status: 404, text: async () => '' })), /HTTP 404/);
 });
 

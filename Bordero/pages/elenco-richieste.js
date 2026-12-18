@@ -20,35 +20,38 @@ class ElencoRichiestePage {
   }
 
   async waitForInitialGoogleSync() {
-    const deadline = Date.now() + 60 * 1000;
+    let response;
+    try {
+      response = await fetch('/api/bordero/sync-google/status', { cache: 'no-store' });
+    } catch (error) {
+      logger.warn('Stato sync Google non disponibile; carico i dati locali', error?.message || error);
+      return;
+    }
 
-    while (true) {
-      let response;
+    if (!response.ok) {
+      logger.warn(`Stato sync Google non disponibile (HTTP ${response.status}); carico i dati locali`);
+      return;
+    }
+
+    let state = (await response.json())?.state;
+    if (state?.inProgress) {
       try {
-        response = await fetch('/api/bordero/sync-google/status', { cache: 'no-store' });
-      } catch (error) {
-        logger.warn('Stato sync Google non disponibile; carico i dati locali', error?.message || error);
-        return;
-      }
-
-      if (!response.ok) {
-        logger.warn(`Stato sync Google non disponibile (HTTP ${response.status}); carico i dati locali`);
-        return;
-      }
-
-      const state = (await response.json())?.state;
-      if (!state?.inProgress) {
-        if (state?.lastError) {
-          logger.warn('Sync Google non completata; carico l’ultimo CSV valido', state.lastError);
+        const waitOptions = { cache: 'no-store' };
+        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+          waitOptions.signal = AbortSignal.timeout(60 * 1000);
         }
+        const waitResponse = await fetch('/api/bordero/sync-google/wait', waitOptions);
+        if (!waitResponse.ok) throw new Error(`HTTP ${waitResponse.status}`);
+        const waitResult = await waitResponse.json();
+        if (waitResult?.ok) state = waitResult.state || state;
+      } catch (error) {
+        logger.warn('Attesa sincronizzazione Google non disponibile; carico l’ultimo CSV valido', error?.message || error);
         return;
       }
+    }
 
-      if (Date.now() >= deadline) {
-        throw new Error('La sincronizzazione Google è ancora in corso dopo 60 secondi.');
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 250));
+    if (state?.lastError) {
+      logger.warn('Sync Google non completata; carico l’ultimo CSV valido', state.lastError);
     }
   }
 

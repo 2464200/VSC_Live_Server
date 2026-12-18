@@ -3888,6 +3888,16 @@ app.get('/api/bordero/sync-google/status', (req, res) => {
     res.json({ ok: true, state: borderoGoogleSyncState });
 });
 
+app.get('/api/bordero/sync-google/wait', async (_req, res) => {
+    try {
+        // Attende solo il task eventualmente già attivo: non avvia una nuova lettura Google.
+        if (borderoGoogleSyncPromise) await borderoGoogleSyncPromise;
+        res.json({ ok: true, state: borderoGoogleSyncState });
+    } catch (error) {
+        res.status(500).json({ ok: false, error: error?.message || String(error), state: borderoGoogleSyncState });
+    }
+});
+
 app.post('/api/google-sheets/sync', async (_req, res) => {
     try {
         const summary = await runAllGoogleSheetsSync('manual');

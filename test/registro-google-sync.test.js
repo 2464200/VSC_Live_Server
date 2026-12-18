@@ -268,8 +268,8 @@ test('Google transient errors retry a limited number of times but authentication
   await assert.rejects(getJson('https://example.test', {}, 'unreachable test', async () => {
     attempts++;
     throw new Error('network unavailable');
-  }, wait), /dopo 3 tentativi/);
-  assert.equal(attempts, 3);
+  }, wait), /dopo 5 tentativi/);
+  assert.equal(attempts, 5);
 });
 
 test('concurrent sync attempts are blocked by an exclusive lock', () => {

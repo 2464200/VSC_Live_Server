@@ -14,7 +14,7 @@ class ExcelSync {
     this.excelFile = null;
     this.lastSync = null;
     this.initFileDialog();
-    this.ensureXLSXAvailable();
+    this.xlsxLoadPromise = this.ensureXLSXAvailable();
   }
 
   async ensureXLSXAvailable() {
@@ -51,25 +51,7 @@ class ExcelSync {
    * Aspetta che XLSX sia disponibile (max 10 secondi)
    */
   async waitForXLSX() {
-    return new Promise((resolve) => {
-      let attempts = 0;
-      const maxAttempts = 20;
-      
-      const checkXLSX = setInterval(() => {
-        if (typeof XLSX !== 'undefined') {
-          clearInterval(checkXLSX);
-          logger.info('✅ XLSX.js disponibile');
-          resolve(true);
-        }
-        
-        attempts++;
-        if (attempts >= maxAttempts) {
-          clearInterval(checkXLSX);
-          logger.warn('⚠️ XLSX.js non caricato dopo 2 secondi, uso fallback locale');
-          resolve(false);
-        }
-      }, 100);
-    });
+    return this.xlsxLoadPromise || Promise.resolve(typeof XLSX !== 'undefined');
   }
 
   /**

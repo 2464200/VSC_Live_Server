@@ -106,6 +106,8 @@ test('polling detects record edits even when the root timestamp did not change',
   const h = await harness();
   t.after(() => h.dom.window.close());
   let poll;
+  h.window.EventSource = undefined;
+  Object.defineProperty(h.window.document, 'hidden', { value: false, configurable: true });
   h.window.setInterval = (callback) => { poll = callback; return 1; };
   h.setRemote({ updatedAt: 'same', seasons: { [year]: season([record('001')]) } });
   await h.store.load({ force: true });

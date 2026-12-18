@@ -163,6 +163,7 @@ const pageState = {
   eventName: '',
   query: '',
   refreshTimer: null,
+  refreshPromise: null,
   addPanelOpen: false,
   eventSource: null
 };
@@ -634,26 +635,35 @@ async function caricaDJList() {
   });
 }
 
-async function refreshPageData() {
-  const [brani, log, eventMeta, extraBrani] = await Promise.all([
+function refreshPageData() {
+  if (pageState.refreshPromise) return pageState.refreshPromise;
+  const refreshPromise = (async () => {
+    const [brani, log, eventMeta, extraBrani] = await Promise.all([
     fetchJSON(`/brani?ts=${Date.now()}`),
     fetchJSON(`/log?ts=${Date.now()}`),
     fetchEventMetaSafe(),
     loadEventExtraBrani()
-  ]);
+    ]);
 
-  if (!Array.isArray(brani) || !Array.isArray(log) || !Array.isArray(extraBrani)) {
-    throw new Error('Dati API non validi');
-  }
+    if (!Array.isArray(brani) || !Array.isArray(log) || !Array.isArray(extraBrani)) {
+      throw new Error('Dati API non validi');
+    }
 
-  pageState.log = log;
-  pageState.extraBrani = extraBrani;
-  const decorated = EventiState.decorateBrani(brani, EventiState.buildLastStateMap(log));
-  pageState.summaryBrani = decorated;
-  pageState.allBrani = EventiState.filterBrani(decorated, 'disponibili');
-  updateEventNameUI(eventMeta?.eventName || '');
-  updateStatusInfo();
-  applySearchAndRender();
+    pageState.log = log;
+    pageState.extraBrani = extraBrani;
+    const decorated = EventiState.decorateBrani(brani, EventiState.buildLastStateMap(log));
+    pageState.summaryBrani = decorated;
+    pageState.allBrani = EventiState.filterBrani(decorated, 'disponibili');
+    updateEventNameUI(eventMeta?.eventName || '');
+    updateStatusInfo();
+    applySearchAndRender();
+  })();
+  let trackedPromise;
+  trackedPromise = refreshPromise.finally(() => {
+    if (pageState.refreshPromise === trackedPromise) pageState.refreshPromise = null;
+  });
+  pageState.refreshPromise = trackedPromise;
+  return trackedPromise;
 }
 
 function bindSearch() {
@@ -699,15 +709,20 @@ function bindExtraCoreoControls() {
 }
 
 function startPolling() {
-  if (pageState.refreshTimer) clearInterval(pageState.refreshTimer);
+  if (pageState.refreshTimer) return;
   pageState.refreshTimer = setInterval(async () => {
-    if (!EventiState.shouldRefresh()) return;
+    if (!EventiState.shouldRefresh() || pageState.refreshPromise) return;
     try {
       await refreshPageData();
     } catch (error) {
       console.error('Errore autorefresh:', error);
     }
   }, 15000);
+}
+
+function stopPolling() {
+  if (pageState.refreshTimer) clearInterval(pageState.refreshTimer);
+  pageState.refreshTimer = null;
 }
 
 // ===== CONFIGURAZIONE SSE CLIENT =====
@@ -783,6 +798,7 @@ async function startEventiStream() {
     
     console.warn(`⚠️ ${errorMsg}, tentativo ${sseRetryCount + 1}/${SSE_CLIENT_CONFIG.maxRetries}`);
     sseLastError = errorMsg;
+    if (SSE_CLIENT_CONFIG.enablePollingFallback) startPolling();
     
     // Chiudi la sorgente
     if (pageState.eventSource) {
@@ -824,6 +840,7 @@ async function startEventiStream() {
   // Connessione stabilita
   source.onopen = () => {
     console.log('✅ Connessione SSE stabilita');
+    stopPolling();
     sseRetryCount = 0;
     sseLastError = null;
     if (sseReconnectTimer) {
@@ -831,6 +848,7 @@ async function startEventiStream() {
       sseReconnectTimer = null;
     }
   };
+
 }
 
 function bindProtectedActionButtons() {
@@ -966,7 +984,13 @@ async function carica() {
 
     await refreshPageData();
     startEventiStream();
-    startPolling();
+    window.addEventListener('pagehide', () => {
+      stopPolling();
+      pageState.eventSource?.close();
+      pageState.eventSource = null;
+      if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+      sseReconnectTimer = null;
+    }, { once: true });
   } catch (error) {
     console.error('Errore caricamento iniziale:', error);
     showListaMessage('lista-brani', 'Errore caricamento coreografie: ' + (error.message || 'Controlla la connessione con il server.'), true);

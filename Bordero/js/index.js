@@ -16,10 +16,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Aggiorna statistiche
   updateStats();
 
-  // Popola preview tabella DOPO che i dati sono caricati
-  setTimeout(() => {
-    populatePreviewTable();
-  }, 500);
+  // I dati sono già stati caricati: mostra subito l'anteprima.
+  populatePreviewTable();
 
   // Event listeners
   setupEventListeners();
@@ -41,6 +39,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     populatePreviewTable();
   });
 
+  window.addEventListener('bordero:serata-updated', () => {
+    updateStats();
+    populatePreviewTable();
+  });
+
+  window.addEventListener('bordero:data-updated', () => {
+    updateStats();
+    populatePreviewTable();
+  });
+
   window.addEventListener('bordero:stats-updated', (event) => {
     updateStats(event?.detail || null);
     populatePreviewTable();
@@ -52,11 +60,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       populatePreviewTable();
     }
   });
-
-  setInterval(() => {
-    updateStats();
-    populatePreviewTable();
-  }, 1000);
 
   setInterval(() => {
     if (Network.isOnline()) {

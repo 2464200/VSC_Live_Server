@@ -79,23 +79,39 @@
       return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
     }).join(',')).join('\r\n');
   }
-  async function readGoogleSheets(fetchImpl = fetch) {
-    return Promise.all(GOOGLE_SHEETS.map(async (sheet) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
-      try {
-        const response = await fetchImpl(GOOGLE_SHEET_URL.replace('{gid}', sheet.gid), {
-          method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal,
-          headers: { Accept: 'text/csv' }
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const csv = sanitizeSheetCsv(await response.text());
-        return { ...sheet, csv };
-      } catch (error) {
-        if (error.name === 'AbortError') throw new Error(`Timeout leggendo il foglio “${sheet.label}”.`);
-        throw new Error(`Lettura del foglio “${sheet.label}” non riuscita: ${error.message}`);
-      } finally { clearTimeout(timer); }
-    }));
+  async function readGoogleSheets(fetchImpl = fetch, { onlyKeys = null, concurrency = 3 } = {}) {
+    const selectedKeys = Array.isArray(onlyKeys) ? new Set(onlyKeys) : null;
+    const selectedSheets = GOOGLE_SHEETS.filter((sheet) => !selectedKeys || selectedKeys.has(sheet.key));
+    const results = new Array(selectedSheets.length);
+    let nextIndex = 0;
+    let firstError = null;
+    const workerCount = Math.max(1, Math.min(selectedSheets.length || 1, Number(concurrency) || 3));
+    const readNext = async () => {
+      while (nextIndex < selectedSheets.length && !firstError) {
+        const index = nextIndex++;
+        const sheet = selectedSheets[index];
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+          const response = await fetchImpl(GOOGLE_SHEET_URL.replace('{gid}', sheet.gid), {
+            method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal,
+            headers: { Accept: 'text/csv' }
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const csv = sanitizeSheetCsv(await response.text());
+          results[index] = { ...sheet, csv };
+        } catch (error) {
+          firstError = error.name === 'AbortError'
+            ? new Error(`Timeout leggendo il foglio “${sheet.label}”.`)
+            : new Error(`Lettura del foglio “${sheet.label}” non riuscita: ${error.message}`);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: workerCount }, () => readNext()));
+    if (firstError) throw firstError;
+    return results;
   }
   const fingerprint = (record) => [record.branoId, record.season, record.course, record.level, record.choreoLevel, record.activity, record.week, record.weekLabel, record.date, record.registeredAt, record.title, record.instructor]
     .map((value) => clean(value)).join('\u001f');

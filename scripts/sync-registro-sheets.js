@@ -143,16 +143,27 @@ async function getJson(url, auth, description, fetchImpl = fetch, waitImpl) {
   if (auth.apiKey) requestUrl.searchParams.set('key', auth.apiKey);
   const pause = async (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const wait = typeof waitImpl === 'function' ? waitImpl : pause;
+  const maxAttempts = 5;
+  const retryDelay = (attempt, retryResponse = null) => {
+    const rawRetryAfter = retryResponse?.headers?.get?.('retry-after');
+    const retryAfterSeconds = Number(rawRetryAfter);
+    const retryAfterDate = rawRetryAfter && !Number.isFinite(retryAfterSeconds) ? Date.parse(rawRetryAfter) : NaN;
+    const retryAfterMs = Number.isFinite(retryAfterSeconds)
+      ? Math.max(0, retryAfterSeconds * 1000)
+      : Number.isFinite(retryAfterDate) ? Math.max(0, retryAfterDate - Date.now()) : 0;
+    const backoffMs = Math.min(1000 * (2 ** attempt) + Math.floor(Math.random() * 1000), 32000);
+    return Math.max(backoffMs, retryAfterMs);
+  };
   let response;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try { response = await fetchImpl(requestUrl, { headers: auth.headers, signal: AbortSignal.timeout(45000) }); }
     catch {
-      if (attempt === 2) throw new Error(`Connessione a Google Sheets non riuscita durante ${description} dopo 3 tentativi.`);
-      await wait(250 * (attempt + 1));
+      if (attempt === maxAttempts - 1) throw new Error(`Connessione a Google Sheets non riuscita durante ${description} dopo ${maxAttempts} tentativi.`);
+      await wait(retryDelay(attempt));
       continue;
     }
-    if (response.ok || ![408, 429, 500, 502, 503, 504].includes(response.status) || attempt === 2) break;
-    await wait(250 * (attempt + 1));
+    if (response.ok || ![408, 429, 500, 502, 503, 504].includes(response.status) || attempt === maxAttempts - 1) break;
+    await wait(retryDelay(attempt, response));
   }
   if (!response) throw new Error(`Connessione a Google Sheets non riuscita durante ${description}.`);
   if (!response.ok) throw new Error(`Google Sheets ha negato ${description} (HTTP ${response.status}).`);

@@ -26,6 +26,8 @@
       this.pendingActive = '';
       this.state = this.readCache();
       this.pollTimer = null;
+      this.eventSource = null;
+      this.visibilityHandler = null;
       this.loading = null;
       this.lastLoadAt = 0;
       this.revision = 0;
@@ -105,16 +107,55 @@
 
     startPolling(callback, intervalMs = 45000) {
       this.stopPolling();
-      this.pollTimer = window.setInterval(async () => {
+      const refresh = async () => {
         const previous = JSON.stringify(this.state);
         await this.load({ force: true });
         if (JSON.stringify(this.state) !== previous && typeof callback === 'function') callback(this.getState());
-      }, intervalMs);
+      };
+      const startFallback = () => {
+        if (this.pollTimer) return;
+        this.pollTimer = window.setInterval(() => {
+          if (!document.hidden) return refresh().catch((error) => {
+            console.warn('[ChoreoProgramStore] Polling di recupero non riuscito:', error?.message || error);
+          });
+          return Promise.resolve();
+        }, intervalMs);
+      };
+
+      if (typeof window.EventSource !== 'undefined') {
+        try {
+          this.eventSource = new window.EventSource(`${REST_URL}?t=${Date.now()}`);
+          const handleRemoteChange = () => refresh().catch((error) => {
+            console.warn('[ChoreoProgramStore] Aggiornamento live non riuscito:', error?.message || error);
+          });
+          this.eventSource.addEventListener('put', handleRemoteChange);
+          this.eventSource.addEventListener('patch', handleRemoteChange);
+          this.eventSource.onopen = () => {
+            if (this.pollTimer) window.clearInterval(this.pollTimer);
+            this.pollTimer = null;
+          };
+          this.eventSource.onerror = startFallback;
+          this.visibilityHandler = () => {
+            if (!document.hidden) handleRemoteChange();
+          };
+          document.addEventListener('visibilitychange', this.visibilityHandler);
+          handleRemoteChange();
+        } catch (error) {
+          console.warn('[ChoreoProgramStore] Live stream non disponibile, uso polling:', error?.message || error);
+          startFallback();
+        }
+      } else {
+        startFallback();
+      }
     }
 
     stopPolling() {
       if (this.pollTimer) window.clearInterval(this.pollTimer);
       this.pollTimer = null;
+      this.eventSource?.close();
+      this.eventSource = null;
+      if (this.visibilityHandler) document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
     }
 
     enqueueWrite(action) {
