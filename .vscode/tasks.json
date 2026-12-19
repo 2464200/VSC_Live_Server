@@ -2,6 +2,28 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "WINGET UPGRADE",
+      "detail": "Aggiorna manualmente le sorgenti e i pacchetti winget in una finestra PowerShell separata.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; $script = { $ErrorActionPreference = 'Stop'; Write-Host '>>> winget source update'; & winget source update; $sourceExit = $LASTEXITCODE; Write-Host '>>> winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --include-unknown'; & winget upgrade --all --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --include-unknown; $upgradeExit = $LASTEXITCODE; if ($sourceExit -ne 0) { exit $sourceExit }; exit $upgradeExit }; $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script.ToString())); $process = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -PassThru -Wait; if ($process.ExitCode -ne 0) { Write-Host \"WINGET UPGRADE terminato con codice $($process.ExitCode).\" -ForegroundColor Red }; exit $process.ExitCode"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "focus": false,
+        "clear": false,
+        "showReuseMessage": false
+      },
+      "problemMatcher": [],
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
       "label": "Aggiorna CSV Registro da Google Sheets",
       "detail": "Sincronizzazione manuale; il server unificato aggiorna il Registro all'avvio e ogni ora.",
       "type": "process",
