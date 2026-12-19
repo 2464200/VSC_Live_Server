@@ -951,26 +951,24 @@ class DisplayMonitor {
     const target = document.getElementById('next-coreo');
     if (!target) return;
 
-    if (!this.hasRequestedBrani) {
-      this.clearNextCoreo();
-      return;
-    }
-
     const cloudClient = window.firebaseCloudClient;
     if (cloudClient?.isCloudHost && cloudClient.hasFreshCloudState) {
       const cloudTitle = cloudClient.latestNextCoreo || '--';
-      target.textContent = cloudTitle;
+      const storedSelection = Storage.get(this.nextCoreoSelectionStorageKey, null);
+      const resolvedTitle = this.resolveStoredNextCoreoTitle(storedSelection);
+      const effectiveTitle = resolvedTitle || (cloudTitle !== '--' ? cloudTitle : '--');
+      target.textContent = effectiveTitle;
       // Il primo valore cloud inizializza il display; gli annunci partono solo
       // quando cambia davvero il brano, senza ripetersi ai successivi refresh.
       if (initialize || this.lastCloudNextCoreo === null) {
-        this.lastCloudNextCoreo = cloudTitle;
+        this.lastCloudNextCoreo = effectiveTitle;
         this.hideNextCoreoAnnouncement();
-      } else if (cloudTitle !== this.lastCloudNextCoreo) {
-        this.lastCloudNextCoreo = cloudTitle;
-        if (cloudTitle === '--') {
+      } else if (effectiveTitle !== this.lastCloudNextCoreo) {
+        this.lastCloudNextCoreo = effectiveTitle;
+        if (effectiveTitle === '--') {
           this.hideNextCoreoAnnouncement();
         } else {
-          this.showNextCoreoAnnouncement(cloudTitle, `cloud:${cloudTitle}`);
+          this.showNextCoreoAnnouncement(effectiveTitle, `cloud:${effectiveTitle}`);
         }
       }
       return;

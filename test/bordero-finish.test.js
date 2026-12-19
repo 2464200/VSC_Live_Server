@@ -577,7 +577,24 @@ context.fetch = async () => {
 };
 
 context.Storage.clear();
+displayMonitor.hasRequestedBrani = false;
+context.Storage.set('bordero_next_coreo_selection', {
+  id: '001',
+  title: '101',
+  nextValue: '101',
+  timestamp: 1001,
+  source: 'next-checkbox',
+});
 await displayMonitor.loadNextCoreo({ announce: true });
+if (context.document.getElementById('next-coreo').textContent !== '101') {
+  throw new Error('Prima selezione NEXT non mostrata con zero richieste ed zero eseguiti');
+}
+if (!overlayClasses.has('is-active') || announcementTitle.textContent !== '101') {
+  throw new Error("Prima selezione NEXT non ha aggiornato l'annuncio con la tabella vuota");
+}
+context.Storage.remove('bordero_next_coreo_selection');
+await displayMonitor.loadNextCoreo({ announce: true });
+
 if (overlayClasses.has('is-active') || overlayAttributes['aria-hidden'] !== 'true') {
   throw new Error('Overlay appeared without an explicit NEXT checkbox selection');
 }

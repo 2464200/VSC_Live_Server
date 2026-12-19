@@ -4236,7 +4236,7 @@
     "autore": "old dominion",
     "compositore": "",
     "durata": "03:12",
-    "richieste": "1"
+    "richieste": ""
   },
   {
     "id": "472",
@@ -5316,6 +5316,15 @@
     "autore": "lukas graham",
     "compositore": "",
     "durata": "03:06",
+    "richieste": ""
+  },
+  {
+    "id": "592",
+    "titolo": "WILD MAGNOLIA",
+    "brano": "wild magnolia",
+    "autore": "blake proehl",
+    "compositore": "",
+    "durata": "02:43",
     "richieste": ""
   }
 ]
