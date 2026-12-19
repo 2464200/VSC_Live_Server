@@ -960,9 +960,22 @@ class DisplayMonitor {
       target.textContent = effectiveTitle;
       // Il primo valore cloud inizializza il display; gli annunci partono solo
       // quando cambia davvero il brano, senza ripetersi ai successivi refresh.
-      if (initialize || this.lastCloudNextCoreo === null) {
+      if (initialize) {
         this.lastCloudNextCoreo = effectiveTitle;
-        this.hideNextCoreoAnnouncement();
+        if (announce) {
+          if (effectiveTitle === '--') {
+            this.hideNextCoreoAnnouncement();
+          } else {
+            this.showNextCoreoAnnouncement(effectiveTitle, `cloud:${effectiveTitle}`);
+          }
+        }
+      } else if (this.lastCloudNextCoreo === null) {
+        this.lastCloudNextCoreo = effectiveTitle;
+        if (announce && effectiveTitle !== '--') {
+          this.showNextCoreoAnnouncement(effectiveTitle, `cloud:${effectiveTitle}`);
+        } else if (effectiveTitle === '--') {
+          this.hideNextCoreoAnnouncement();
+        }
       } else if (effectiveTitle !== this.lastCloudNextCoreo) {
         this.lastCloudNextCoreo = effectiveTitle;
         if (effectiveTitle === '--') {
