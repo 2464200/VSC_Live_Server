@@ -26,7 +26,7 @@
       this.isAdminPage = this.detectAdminPage();
       this.isCoursePage = /\/pages\/coreografie-corsi\.html$/i.test(window.location.pathname);
       this.isQuickRequestsPage = /\/pages\/richieste-veloci\.html$/i.test(window.location.pathname);
-      this.isRequestStateConsumerPage = /\/pages\/(?:bordero|richieste-veloci|elenco-richieste)\.html$/i.test(window.location.pathname);
+      this.isRequestStateConsumerPage = /\/pages\/(?:bordero|display|richieste-veloci|elenco-richieste)\.html$/i.test(window.location.pathname);
       this.eventSource = null;
       this.requestStateEventSource = null;
       this.requestStatePollingTimer = null;

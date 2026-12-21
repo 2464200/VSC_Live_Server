@@ -358,6 +358,17 @@ test('custom Firebase Hosting domains are detected as cloud displays', async () 
   result.dom.window.close();
 });
 
+test('local Display consumes live voice-request state', async () => {
+  const result = await createCloudClient({
+    status: 200,
+    data: { updatedAt: new Date().toISOString() },
+    url: 'http://localhost:5500/Bordero/pages/display.html',
+  });
+  assert.equal(result.client.isRequestStateConsumerPage, true);
+  assert.ok(result.client.requestStateEventSource);
+  result.dom.window.close();
+});
+
 test('missing cloud state clears a cached serata so the Display does not show stale rows', async () => {
   const result = await createCloudClient({ status: 404, data: { error: 'not found' } });
 

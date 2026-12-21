@@ -522,6 +522,34 @@ displayMonitor.lastNextCoreoAnnouncementId = null;
 displayMonitor.nextCoreoAnnouncementTimer = null;
 displayMonitor.lastCloudNextCoreo = null;
 displayMonitor.hasRequestedBrani = true;
+context.firebaseCloudClient = {
+  latestCloudState: {
+    serata: { dj: 'DJ Test', data: '2026-12-21' },
+    quickRequestsBySerata: { current: { '603': { id: '603' } } },
+  },
+  getSerataKey: () => 'current',
+  getBranoRequestKey: (id) => String(id),
+};
+displayMonitor.executedIds = new Set(['604']);
+const requestedAndExecuted = displayMonitor.filterRequestedBrani([
+  { id: '601', titolo: 'Online', richieste: '1' },
+  { id: '603', titolo: 'Voice only', richieste: '0' },
+  { id: '602', titolo: 'Unrequested', richieste: '0' },
+  { id: '604', titolo: 'Executed directly', richieste: '0' },
+]);
+if (requestedAndExecuted.map((brano) => brano.id).join(',') !== '601,603,604') {
+  throw new Error('Display did not include voice requests using the existing request and execution rules');
+}
+const duplicateDisplayRows = context.annotateBraniByTitleVisibility([
+  { id: '603', titolo: 'Duplicate Voice', richieste: '0' },
+  { id: '604', titolo: 'Duplicate Voice', richieste: '0', flag: 'X' },
+], {
+  isExecuted: (brano) => displayMonitor.isBranoExecuted(brano),
+  isRequested: (brano) => displayMonitor.isBranoRequested(brano),
+});
+if (duplicateDisplayRows[0]?.displayState !== 'blocked') {
+  throw new Error('Display did not preserve duplicate blocking for a voice-requested choreography');
+}
 const displayExecutedIds = displayMonitor.buildExecutedIdSet({
   brani: [
     { id: '599', titolo: 'AUDIO VIDEO TESTER', flag: 'X' },

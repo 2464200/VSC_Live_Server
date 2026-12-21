@@ -217,7 +217,7 @@ class DisplayMonitor {
     const orderedBrani = this.orderRequestedBrani(requestedBrani);
     const annotatedBrani = annotateBraniByTitleVisibility(orderedBrani, {
       isExecuted: (brano) => this.isBranoExecuted(brano),
-      isRequested: (brano) => !this.isRichiesteZeroValue(brano?.richieste),
+      isRequested: (brano) => this.isBranoRequested(brano),
     });
     const displayBrani = this.orderDisplayByState(annotatedBrani);
     this.syncDisplayCsv(displayBrani);
@@ -397,6 +397,23 @@ class DisplayMonitor {
     return Array.from(mergedMap.values());
   }
 
+  getQuickRequestForBrano(brano) {
+    const state = window.firebaseCloudClient?.latestCloudState;
+    const cloud = window.firebaseCloudClient;
+    if (!brano || !state || !cloud?.getSerataKey || !cloud?.getBranoRequestKey) return null;
+    const serataKey = cloud.getSerataKey(state.serata);
+    if (!serataKey) return null;
+    const requestKey = cloud.getBranoRequestKey(brano.id);
+    return state.quickRequestsBySerata?.[serataKey]?.[requestKey] || null;
+  }
+
+  isBranoRequested(brano) {
+    return Boolean(brano && (
+      !this.isRichiesteZeroValue(brano.richieste)
+      || this.getQuickRequestForBrano(brano)
+    ));
+  }
+
   hasExecutedMarker(brano) {
     if (brano && Object.prototype.hasOwnProperty.call(brano, 'flag')) {
       return String(brano.flag || '').toUpperCase() === 'X';
@@ -437,7 +454,7 @@ class DisplayMonitor {
     if (!Array.isArray(brani)) return [];
 
     // Un brano eseguito deve restare visibile anche se richieste=0 (es. selezione diretta DJ).
-    const requestedBrani = brani.filter((brano) => !this.isRichiesteZeroValue(brano?.richieste) || this.isBranoExecuted(brano));
+    const requestedBrani = brani.filter((brano) => this.isBranoRequested(brano) || this.isBranoExecuted(brano));
     return requestedBrani;
   }
 
