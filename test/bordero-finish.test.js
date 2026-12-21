@@ -51,8 +51,14 @@ const createElement = () => ({
 
 const elements = {
   'next-coreo': createElement(),
+  'display-tbody': createElement(),
   'brani-tbody': createElement(),
   'empty-state': createElement(),
+  'header-dj': createElement(),
+  'header-data': createElement(),
+  'header-luogo': createElement(),
+  'header-evento': createElement(),
+  'header-completed': createElement(),
   'stat-total': createElement(),
   'stat-completed': createElement(),
   'stat-pending': createElement(),
@@ -501,9 +507,11 @@ const originalSetTimeout = context.setTimeout;
 const originalClearTimeout = context.clearTimeout;
 let nextTimerId = 1;
 const activeTimers = new Set();
-context.setTimeout = () => {
+const timerDelays = [];
+context.setTimeout = (_callback, delay) => {
   const timerId = nextTimerId++;
   activeTimers.add(timerId);
+  timerDelays.push(delay);
   return timerId;
 };
 context.clearTimeout = (timerId) => activeTimers.delete(timerId);
@@ -591,6 +599,17 @@ if (context.document.getElementById('next-coreo').textContent !== '101') {
 }
 if (!overlayClasses.has('is-active') || announcementTitle.textContent !== '101') {
   throw new Error("Prima selezione NEXT non ha aggiornato l'annuncio con la tabella vuota");
+}
+if (timerDelays.at(-1) !== 15000) {
+  throw new Error('NEXT announcement did not use the 15-second timeout');
+}
+displayMonitor.hasRequestedBrani = false;
+displayMonitor.showEmptyState();
+if (context.document.getElementById('next-coreo').textContent !== '101') {
+  throw new Error('Empty state cleared a valid NEXT selection with zero richieste');
+}
+if (!overlayClasses.has('is-active') || announcementTitle.textContent !== '101') {
+  throw new Error('Empty state dismissed the active NEXT announcement');
 }
 context.Storage.remove('bordero_next_coreo_selection');
 await displayMonitor.loadNextCoreo({ announce: true });

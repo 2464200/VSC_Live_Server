@@ -1264,7 +1264,6 @@ class DisplayMonitor {
     const emptyState = document.getElementById('empty-state');
     const emptyMessage = emptyState?.querySelector('p');
 
-    this.clearNextCoreo();
     tbody.innerHTML = '';
     emptyState?.classList.add('show');
     DOMUtils.show(emptyState);

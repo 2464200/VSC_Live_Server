@@ -568,42 +568,94 @@
       return;
     }
 
+    const header = document.createElement('header');
+    header.className = 'preselection-print-header';
     const heading = document.createElement('h1');
-    heading.textContent = 'Preselezione per la serata';
+    heading.textContent = 'PRESELEZIONE PER LA SERATA';
     const subtitle = document.createElement('p');
     subtitle.className = 'preselection-print-subtitle';
     subtitle.textContent = `${playlist.name} · ${tracks.length} ${tracks.length === 1 ? 'brano' : 'brani'} · ${new Date().toLocaleDateString('it-IT')}`;
+    header.append(heading, subtitle);
 
-    const list = document.createElement('ol');
-    list.className = 'preselection-print-list';
+    const table = document.createElement('table');
+    table.className = 'preselection-print-table';
+    const tableHead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    ['N.', 'COREOGRAFIA / BRANO', 'AUTORE / COREOGRAFO', 'DA ESEGUIRE', 'ESEGUITO', 'NOTE'].forEach((label) => {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = label;
+      headRow.append(cell);
+    });
+    tableHead.append(headRow);
+
+    const tableBody = document.createElement('tbody');
     tracks.forEach((selected, index) => {
       const info = trackInfoOf(selected);
-      const item = document.createElement('li');
-      item.className = 'preselection-print-track';
+      const row = document.createElement('tr');
+      row.className = 'preselection-print-track';
 
-      const title = document.createElement('h2');
-      title.textContent = `${index + 1}. ${displayNameOf({ ...selected, brano: info })}`;
-      item.append(title);
+      const number = document.createElement('td');
+      number.className = 'preselection-print-number';
+      number.textContent = String(index + 1);
 
-      const details = document.createElement('dl');
-      details.className = 'preselection-print-details';
-      Object.entries(info).forEach(([key, value]) => {
-        if (value === null || value === undefined || value === '') return;
-        const detail = document.createElement('div');
-        detail.className = 'preselection-print-detail';
-        const label = document.createElement('dt');
-        label.textContent = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
-        const content = document.createElement('dd');
-        content.textContent = typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
-        detail.append(label, content);
-        details.append(detail);
+      const choreography = document.createElement('td');
+      choreography.className = 'preselection-print-main';
+      const title = document.createElement('strong');
+      title.textContent = displayNameOf({ ...selected, brano: info });
+      choreography.append(title);
+      const trackDetails = [
+        info.id ? `ID ${info.id}` : '',
+        info.course_week ? `Settimana ${info.course_week}` : '',
+        info.brano ? `Brano: ${info.brano}` : ''
+      ].filter(Boolean);
+      trackDetails.forEach((detail) => {
+        const line = document.createElement('span');
+        line.textContent = detail;
+        choreography.append(line);
       });
-      item.append(details);
-      list.append(item);
-    });
 
-    elements.printView.replaceChildren(heading, subtitle, list);
-    window.print();
+      const people = document.createElement('td');
+      people.className = 'preselection-print-people';
+      const author = document.createElement('span');
+      author.textContent = `Autore: ${info.autore || '—'}`;
+      const choreographer = document.createElement('span');
+      choreographer.textContent = `Coreografo: ${info.coreografo || '—'}`;
+      people.append(author, choreographer);
+
+      const pendingCheck = document.createElement('td');
+      pendingCheck.className = 'preselection-print-check';
+      pendingCheck.append(document.createElement('span'));
+
+      const executedCheck = document.createElement('td');
+      executedCheck.className = 'preselection-print-check';
+      const executed = String(info.flag || '').toUpperCase() === 'X'
+        || info.executed === true
+        || String(info.eseguito || '').toUpperCase() === 'X';
+      const checkMark = document.createElement('span');
+      if (executed) checkMark.textContent = '✓';
+      executedCheck.append(checkMark);
+
+      const notes = document.createElement('td');
+      notes.className = 'preselection-print-notes';
+      notes.append(document.createElement('span'));
+
+      row.append(number, choreography, people, pendingCheck, executedCheck, notes);
+      tableBody.append(row);
+    });
+    table.append(tableHead, tableBody);
+
+    const footer = document.createElement('footer');
+    footer.className = 'preselection-print-footer';
+    footer.textContent = 'Firma DJ / annotazioni: ______________________________________________';
+
+    elements.printView.replaceChildren(header, table, footer);
+    elements.printView.hidden = false;
+    try {
+      window.print();
+    } finally {
+      elements.printView.hidden = true;
+    }
   }
 
   async function exportPreselection(format) {

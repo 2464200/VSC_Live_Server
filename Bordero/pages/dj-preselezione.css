@@ -820,6 +820,171 @@
   font-size: 1.15rem;
 }
 
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000;
+    height: auto !important;
+    margin: 0;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body > .container,
+  .export-format-dialog {
+    display: none !important;
+  }
+
+  .preselection-print-view[hidden] {
+    display: block !important;
+  }
+
+  .preselection-print-view {
+    display: block !important;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+    height: auto !important;
+    line-height: 1.25;
+    margin: 0;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0;
+  }
+
+  .preselection-print-header {
+    border-bottom: 3px solid #ff7f00;
+    margin-bottom: 5mm;
+    padding-bottom: 3mm;
+  }
+
+  .preselection-print-header h1 {
+    color: #111;
+    font-size: 18pt;
+    letter-spacing: 0.04em;
+    margin: 0;
+  }
+
+  .preselection-print-subtitle {
+    color: #444;
+    font-size: 9pt;
+    margin: 2mm 0 0;
+  }
+
+  .preselection-print-table {
+    border-collapse: collapse;
+    break-inside: auto;
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .preselection-print-table thead {
+    display: table-header-group;
+  }
+
+  .preselection-print-table tbody {
+    break-inside: auto;
+  }
+
+  .preselection-print-table th,
+  .preselection-print-table td {
+    border: 1px solid #777;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    padding: 2.5mm 2mm;
+    word-break: break-word;
+    vertical-align: middle;
+  }
+
+  .preselection-print-table th {
+    background: #f2f2f2;
+    font-size: 7.5pt;
+    letter-spacing: 0.03em;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .preselection-print-table th:nth-child(1) {
+    width: 12mm;
+  }
+
+  .preselection-print-table th:nth-child(2) {
+    width: 54mm;
+  }
+
+  .preselection-print-table th:nth-child(3) {
+    width: 38mm;
+  }
+
+  .preselection-print-table th:nth-child(4),
+  .preselection-print-table th:nth-child(5) {
+    width: 24mm;
+  }
+
+  .preselection-print-table th:nth-child(6) {
+    width: 34mm;
+  }
+
+  .preselection-print-track {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .preselection-print-number {
+    font-size: 12pt;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .preselection-print-main strong,
+  .preselection-print-main span,
+  .preselection-print-people span {
+    display: block;
+  }
+
+  .preselection-print-main strong {
+    font-size: 10pt;
+    margin-bottom: 1mm;
+  }
+
+  .preselection-print-main span,
+  .preselection-print-people span {
+    color: #333;
+    font-size: 8pt;
+  }
+
+  .preselection-print-check {
+    text-align: center;
+  }
+
+  .preselection-print-check span {
+    border: 1px solid #111;
+    display: inline-block;
+    font-size: 11pt;
+    font-weight: 700;
+    height: 5mm;
+    line-height: 5mm;
+    text-align: center;
+    width: 5mm;
+  }
+
+  .preselection-print-notes span {
+    display: block;
+    min-height: 9mm;
+  }
+
+  .preselection-print-footer {
+    border-top: 1px solid #777;
+    margin-top: 5mm;
+    padding-top: 3mm;
+  }
+}
+
 .export-format-dialog p {
   color: var(--preselect-muted);
 }
