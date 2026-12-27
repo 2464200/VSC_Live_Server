@@ -15,8 +15,8 @@ async function harness(page = false) {
     url: 'http://localhost:5500/Bordero/pages/coreografie-corsi.html', runScripts: 'outside-only'
   });
   const { window } = dom;
-  if (window.document.readyState === 'loading') {
-    await new Promise((resolve) => window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+  if (window.document.readyState !== 'complete') {
+    await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
   }
   let remote = null;
   const writes = [];
