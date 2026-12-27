@@ -1135,8 +1135,7 @@
     }
     const programState = store?.getState() || null;
     const archives = window.courseArchives;
-    const archive = archives?.getActive() || 'manual';
-    const records = archives?.getRecords(archive, programState) || [];
+    const records = archives?.getRecords('external', programState) || [];
     return window.DjPreselectionCourseWeek.enrichTracks(tracks, records, programState?.activeSeason);
   }
 

@@ -77,6 +77,7 @@ test('Google sheet snapshots cover every published tab and preserve password cel
   assert.equal(secret.includes('fixture-secret'), true);
   assert.equal(archives.sanitizeSheetCsv('Settimana,Stato\n38,Attiva'), 'Settimana,Stato\r\n38,Attiva');
   assert.equal(archives.sanitizeSheetCsv('Ruolo,Email\r\n'), 'Ruolo,Email');
+  assert.throws(() => archives.sanitizeSheetCsv('A,B\n1,2,3'), /più colonne delle intestazioni/);
   const requested = [];
   const sheets = await archives.readGoogleSheets(async (url) => {
     requested.push(url);
@@ -91,6 +92,45 @@ test('Google sheet snapshots cover every published tab and preserve password cel
   }), { onlyKeys: ['registrazioni'], concurrency: 1 });
   assert.deepEqual(automaticSheets.map((sheet) => sheet.key), ['registrazioni']);
   await assert.rejects(() => archives.readGoogleSheets(async () => ({ ok: false, status: 404, text: async () => '' })), /HTTP 404/);
+});
+
+test('Google acquisition retries transient errors but not permanent errors or invalid CSV', async () => {
+  let attempts = 0;
+  const sheets = await archives.readGoogleSheets(async () => {
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error('timeout'), { name: 'AbortError' });
+    return { ok: true, text: async () => 'A,B\n1,2' };
+  }, { onlyKeys: ['registrazioni'] });
+  assert.equal(attempts, 2);
+  assert.equal(sheets[0].csv, 'A,B\r\n1,2');
+
+  attempts = 0;
+  await archives.readGoogleSheets(async () => {
+    attempts += 1;
+    return attempts === 1 ? { ok: false, status: 503 } : { ok: true, text: async () => 'A,B\n1,2' };
+  }, { onlyKeys: ['registrazioni'] });
+  assert.equal(attempts, 2);
+
+  attempts = 0;
+  await assert.rejects(() => archives.readGoogleSheets(async () => {
+    attempts += 1;
+    throw Object.assign(new Error('timeout'), { name: 'AbortError' });
+  }, { onlyKeys: ['registrazioni'] }), /Timeout leggendo/);
+  assert.equal(attempts, 2);
+
+  attempts = 0;
+  await assert.rejects(() => archives.readGoogleSheets(async () => {
+    attempts += 1;
+    return { ok: false, status: 403 };
+  }, { onlyKeys: ['registrazioni'] }), /HTTP 403/);
+  assert.equal(attempts, 1);
+
+  attempts = 0;
+  await assert.rejects(() => archives.readGoogleSheets(async () => {
+    attempts += 1;
+    return { ok: true, text: async () => 'A,B\n1,2,3' };
+  }, { onlyKeys: ['registrazioni'] }), /più colonne delle intestazioni/);
+  assert.equal(attempts, 1);
 });
 
 test('remote adapter rejects HTML login or spreadsheet pages instead of previewing them as CSV', () => {

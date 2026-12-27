@@ -59,6 +59,10 @@ VSC_REGISTRO -> archivi locali o Google -> acquisizione in `course-archives.js` 
 
 In caso di errore Google viene mantenuta la copia locale precedente. Un risultato valido con zero record viene distinto da un'acquisizione fallita; i dati validi già acquisiti non vengono cancellati.
 
+All'apertura viene letta solo la scheda Registrazioni, con cache di cinque minuti; il pulsante avvia la lettura completa dei nove fogli. Errori di rete temporanei vengono ritentati una volta. Se Google non risponde, un CSV locale sostituisce l'archivio browser solo se risulta più recente; una copia meno recente o senza data non lo sovrascrive. Righe prive sia di ID sia di titolo restano nel CSV ma sono escluse dal programma, come anche le altre righe non valide o duplicate.
+
+Il deploy Firebase usa `public-display/`, generato da `public/`, e pubblica soltanto DISPLAY e le sue dipendenze: la gestione corsi non è una pagina online di questo sito. I workflow richiedono Node 22. Non eseguire un deploy locale senza autorizzazione esplicita.
+
 ## Test
 
 Eseguiti:

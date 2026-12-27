@@ -18,8 +18,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script defer src="../js/firebase-cloud-client.js"></script>
   <script defer src="../js/choreo-program-store.js"></script>
-  <script defer src="../js/course-archives.js?v=20261207-1"></script>
-  <script defer src="coreografie-corsi.js?v=20261117-1"></script>
+  <script defer src="../js/course-archives.js?v=20261227-2"></script>
+  <script defer src="coreografie-corsi.js?v=20261227-2"></script>
 </head>
 <body>
   <div class="container choreo-course-page">
@@ -36,148 +36,20 @@
       <span class="breadcrumb-current">Programma corsi</span>
     </nav>
 
-    <section class="course-cloud-section" aria-label="Sincronizzazione programma">
-      <div>
-        <strong>Sincronizzazione condivisa</strong>
-        <p>Accedi con l’account Google autorizzato per salvare il programma su Firebase e condividerlo con Borderò.</p>
-      </div>
-      <div class="course-cloud-actions">
-        <button id="firebase-cloud-auth" class="btn btn-primary" type="button">Accedi con Google</button>
-        <button id="btn-sync-course-program" class="btn btn-secondary" type="button">Sincronizza programma</button>
-        <span id="firebase-cloud-badge" role="status" aria-live="polite">Verifica sincronizzazione…</span>
-      </div>
-    </section>
-
     <main class="course-program-layout">
       <section class="course-panel course-archives-panel" aria-labelledby="archives-title">
-        <div class="course-panel-heading"><div><h2 id="archives-title">Archivi delle coreografie</h2><p>Seleziona la fonte da consultare. La copia esterna e l’archivio unificato restano separati dal programma manuale.</p></div><span id="archive-status" class="course-status-badge" role="status" aria-live="polite">Caricamento archivi…</span></div>
+        <div class="course-panel-heading"><div><h2 id="archives-title">Archivio VSC_REGISTRO</h2><p>Fonte ufficiale unica: dati acquisiti dagli archivi locali o Google del progetto VSC_REGISTRO.</p></div><span id="archive-status" class="course-status-badge" role="status" aria-live="polite">Caricamento archivio…</span></div>
         <div class="course-season-controls">
-          <label for="course-archive-select">Archivio attivo
-            <select id="course-archive-select" class="select-input"><option value="manual">A · Manuale — qui in Borderò</option><option value="external">B · Esterno — copia locale da Registro Coreografie</option><option value="unified">Manuale + Esterno (A+B)</option></select>
-          </label>
           <button id="btn-read-external" class="btn btn-secondary" type="button">Leggi fonte Google</button>
           <button id="btn-pick-external-csv" class="btn btn-secondary" type="button">Importa CSV esterno</button>
           <input id="external-csv-file" type="file" accept=".csv,text/csv" hidden />
-          <button id="btn-compare-archives" class="btn btn-secondary" type="button">Confronta archivi</button>
-          <button id="btn-build-unified" class="btn btn-primary" type="button">Crea / aggiorna A+B</button>
         </div>
-        <p class="course-help">All’apertura della pagina e a ogni clic su <strong>Leggi fonte Google</strong> vengono acquisiti in background tutti i fogli pubblicati. Ogni foglio viene salvato come CSV aggiornato e come snapshot datato in <code>VSC_PROGRAMMA\google-sheets</code>; i CSV più recenti si possono scaricare qui sotto. Tutte le colonne, incluse le password, sono importate e conservate senza modifiche nei CSV locali e nell’archivio del browser: proteggi l’accesso alla cartella e al dispositivo. La scheda <strong>Registrazioni</strong> aggiorna l’Archivio esterno e la relativa vista in Programma della stagione; vengono riconosciute le colonne Data registrazione, Insegnante, Settimana, Sede corso, ID corso, Livello corso, Tipo attività, Livello coreografia e Coreografia. I titoli duplicati nel catalogo non ricevono un ID automatico finché la corrispondenza non è univoca. Non vengono mostrate le attività “Ripasso” e “Nessuna coreografia inserita”.</p>
+        <p class="course-help">All’apertura viene aggiornata in background la scheda Registrazioni, usando per cinque minuti una copia recente; con <strong>Leggi fonte Google</strong> vengono acquisiti tutti i fogli pubblicati. Ogni foglio acquisito viene salvato come CSV aggiornato e come snapshot datato in <code>VSC_PROGRAMMA\google-sheets</code>; i CSV più recenti si possono scaricare qui sotto. Le colonne, incluse le password, sono conservate nei CSV locali e nei record acquisiti dal browser: proteggi l’accesso alla cartella e al dispositivo. La scheda <strong>Registrazioni</strong> aggiorna l’Archivio esterno e la relativa vista in Programma della stagione; vengono riconosciute le colonne Data registrazione, Insegnante, Settimana, Sede corso, ID corso, Livello corso, Tipo attività, Livello coreografia e Coreografia. Le righe senza ID e titolo non entrano nel programma ma restano nel CSV. I titoli duplicati nel catalogo non ricevono un ID automatico finché la corrispondenza non è univoca. Non vengono mostrate le attività “Ripasso” e “Nessuna coreografia inserita”.</p>
         <p id="archive-metadata" class="course-help"></p>
         <div id="google-sheet-files" class="course-season-controls" aria-label="CSV archiviati dai fogli Google"></div>
         <div class="course-season-controls"><label for="archive-history-select">Versione precedente da recuperare<select id="archive-history-select" class="select-input"><option value="">Nessuna versione precedente</option></select></label><button id="btn-restore-archive" class="btn btn-secondary" type="button" disabled>Recupera versione</button></div>
-        <div class="course-season-controls"><label for="manual-backup-select">Backup programma manuale<select id="manual-backup-select" class="select-input"><option value="">Nessun backup</option></select></label><button id="btn-restore-manual-backup" class="btn btn-secondary" type="button" disabled>Recupera programma manuale</button></div>
-        <div id="archive-compare-filters" class="course-records-filters" role="group" aria-label="Filtri confronto archivi" hidden>
-          <label>Coreografia<input class="input-text" type="search" data-archive-filter-field="title" /></label>
-          <label>Corso / sede<input class="input-text" type="search" data-archive-filter-field="course" /></label>
-          <label>Livello<input class="input-text" type="search" data-archive-filter-field="level" /></label>
-          <label>Insegnante<input class="input-text" type="search" data-archive-filter-field="instructor" /></label>
-          <label>Periodo<input class="input-text" type="search" data-archive-filter-field="season" /></label>
-          <label>Settimana<input class="input-text" type="search" data-archive-filter-field="week" /></label>
-        </div>
         <p id="archive-result" class="course-inline-status" role="status" aria-live="polite"></p>
         <div id="archive-preview" class="course-table-wrap" aria-live="polite"></div>
-      </section>
-      <section class="course-panel" aria-labelledby="season-title">
-        <div class="course-panel-heading">
-          <div>
-            <h2 id="season-title">Anno accademico</h2>
-            <p>Ogni stagione conserva il proprio programma e il proprio storico.</p>
-          </div>
-          <span id="course-season-status" class="course-status-badge">Caricamento…</span>
-        </div>
-        <div class="course-season-controls">
-          <label for="course-season-select">Programma da gestire
-            <select id="course-season-select" class="select-input"></select>
-          </label>
-          <button id="btn-activate-season" class="btn btn-primary" type="button">Imposta stagione attiva</button>
-        </div>
-        <form id="create-season-form" class="course-create-season">
-          <label for="new-season-label">Nuovo anno accademico
-            <input id="new-season-label" class="input-text" type="text" inputmode="numeric" placeholder="2026/2027" pattern="\d{4}\s*(/|–|-)\s*\d{4}" required />
-          </label>
-          <button class="btn btn-secondary" type="submit">Crea programma nuovo</button>
-        </form>
-      </section>
-
-      <section class="course-panel" aria-labelledby="import-title">
-        <div class="course-panel-heading">
-          <div>
-            <h2 id="import-title">Carica il programma annuale</h2>
-            <p>Il CSV collega ogni brano del catalogo a un livello e alla settimana d’insegnamento.</p>
-          </div>
-        </div>
-        <div class="course-import-layout">
-          <div class="course-import-content">
-            <div class="course-import-actions">
-              <button id="btn-pick-course-csv" class="btn btn-secondary" type="button">Seleziona programma CSV</button>
-              <input id="course-csv-file" type="file" accept=".csv,text/csv" hidden />
-              <span id="course-selected-csv">Nessun file selezionato</span>
-              <button id="btn-import-course-csv" class="btn btn-primary" type="button">Importa programma</button>
-              <button id="btn-download-course-template" class="btn btn-secondary" type="button">Scarica modello CSV</button>
-              <button id="btn-open-course-calendar" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="course-calendar" aria-haspopup="dialog">Calendario</button>
-            </div>
-            <p id="course-file-directory" class="course-help">Cartella programma: C:\VSC_PROGRAMMA</p>
-            <div id="course-file-picker-panel" class="course-file-picker-panel" hidden>
-              <label for="course-file-list">CSV nella cartella programma</label>
-              <select id="course-file-list" class="select-input"></select>
-              <button id="btn-choose-course-file" class="btn btn-primary" type="button">Seleziona CSV</button>
-              <button id="btn-browse-other-course-file" class="btn btn-secondary" type="button">Altra cartella…</button>
-              <button id="btn-close-course-file-picker" class="btn btn-secondary" type="button">Chiudi</button>
-            </div>
-            <p class="course-help">Colonne richieste: <code>anno_accademico, livello, settimana, brano_id</code>. Non ci sono limiti quantitativi per settimana e livello.</p>
-            <div id="course-import-status" class="course-inline-status" role="status" aria-live="polite"></div>
-          </div>
-          <aside id="course-calendar" class="course-calendar" role="dialog" aria-labelledby="course-calendar-title" hidden>
-            <div class="course-calendar-toolbar">
-              <div id="course-calendar-drag" class="course-calendar-drag" tabindex="0" title="Trascina per spostare il calendario. Usa le frecce da tastiera." aria-label="Sposta il calendario con le frecce">
-                <span aria-hidden="true">⠿</span><strong id="course-calendar-title">Calendario</strong>
-              </div>
-              <button id="course-calendar-close" type="button" aria-label="Chiudi calendario">×</button>
-            </div>
-            <button id="course-calendar-toggle" class="course-calendar-selected" type="button" aria-expanded="true" aria-controls="course-calendar-body">
-              <span id="course-calendar-selected-date"></span><span class="course-calendar-chevron" aria-hidden="true">⌄</span>
-            </button>
-            <div id="course-calendar-body">
-              <div class="course-calendar-navigation">
-                <h3 id="course-calendar-month"></h3>
-                <button id="course-calendar-today" type="button">Oggi</button>
-                <button id="course-calendar-prev" type="button" aria-label="Mese precedente">▲</button>
-                <button id="course-calendar-next" type="button" aria-label="Mese successivo">▼</button>
-              </div>
-              <div class="course-calendar-weekdays" aria-hidden="true"><span>lu</span><span>ma</span><span>me</span><span>gi</span><span>ve</span><span>sa</span><span>do</span></div>
-              <div id="course-calendar-days" class="course-calendar-days" role="group" aria-labelledby="course-calendar-month"></div>
-            </div>
-            <div class="course-calendar-result">
-              <output id="course-calendar-week" aria-live="polite" aria-atomic="true"></output>
-              <p>Seleziona un giorno per compilare il campo Settimana.<br>Settimane ISO · lunedì–domenica.</p>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      <section class="course-panel" aria-labelledby="weekly-title">
-        <div class="course-panel-heading">
-          <div>
-            <h2 id="weekly-title">Compilazione settimanale</h2>
-            <p>Aggiungi senza limiti quantitativi i brani insegnati per settimana e livello.</p>
-          </div>
-        </div>
-        <form id="course-record-form" class="course-record-form">
-          <input id="course-record-id" type="hidden" />
-          <label for="course-record-week">Settimana
-            <input id="course-record-week" class="input-text" type="number" min="1" max="53" value="1" required />
-          </label>
-          <label for="course-record-level">Livello
-            <select id="course-record-level" class="select-input" required></select>
-          </label>
-          <label for="course-record-song">Coreografia dal catalogo Borderò
-            <input id="course-record-song" class="input-text" type="text" list="course-song-options" placeholder="Seleziona coreografia: digita ID o nome" autocomplete="off" required />
-            <datalist id="course-song-options"></datalist>
-          </label>
-          <button id="btn-save-course-record" class="btn btn-primary" type="submit">Aggiungi coreografia</button>
-          <button id="btn-cancel-course-edit" class="btn btn-secondary" type="button" hidden>Annulla modifica</button>
-        </form>
-        <div id="course-record-status" class="course-inline-status" role="status" aria-live="polite"></div>
       </section>
 
       <section class="course-panel course-records-panel" aria-labelledby="records-title">

@@ -201,7 +201,7 @@ class BorderoTableManager {
         week.reportValidity();
         return;
       }
-      this.courseSelection = { seasonId: store.getState().activeSeason, archiveId: window.courseArchives?.getActive() || 'manual', level: level.value, course: course.value, week: selectedWeek };
+      this.courseSelection = { seasonId: store.getState().activeSeason, archiveId: 'external', level: level.value, course: course.value, week: selectedWeek };
       Storage.set(BORDERO_CONFIG.CACHE_KEY_CHOREO_LEVEL_SELECTION, this.courseSelection);
       this.refreshCourseProgramFilter();
     };
@@ -225,7 +225,7 @@ class BorderoTableManager {
 
   refreshCourseProgramFilter() {
     const state = window.choreoProgramStore?.getState();
-    const archive = window.courseArchives?.getActive() || 'manual';
+    const archive = 'external';
     const archiveSelect = document.getElementById('course-board-archive');
     if (archiveSelect) archiveSelect.value = archive;
     const level = document.getElementById('course-board-level');
@@ -241,7 +241,7 @@ class BorderoTableManager {
       this.courseSelection.level = '';
       this.courseSelection.course = '';
     }
-    const isExternal = archive !== 'manual';
+    const isExternal = true;
     const currentRecords = isExternal ? window.courseArchives?.getRecords(archive, state) || [] : [];
     level.replaceChildren(new Option('Tutto il catalogo', ''));
     const levelOptions = isExternal
@@ -266,7 +266,7 @@ class BorderoTableManager {
     if (isExternal) this.courseSelection.archiveSeason = archiveSeason;
     const selectedSeason = normalizeSeason(archiveSeason);
     const courseNames = [...new Set(currentRecords.filter((record) => this.isTeachingCourseActivity(record) && record.course && this.normalizeCourseLevel(record.level) === level.value && normalizeSeason(record.season) === selectedSeason).map((record) => String(record.course).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-    course.replaceChildren(new Option(isExternal ? 'Seleziona corso / sede' : 'Non applicabile all’archivio manuale', ''));
+    course.replaceChildren(new Option('Seleziona corso / sede', ''));
     courseNames.forEach((value) => course.add(new Option(value, value)));
     if (this.courseSelection.course && !courseNames.includes(this.courseSelection.course)) this.courseSelection.course = '';
     if (isExternal && !this.courseSelection.course && courseNames.length === 1) this.courseSelection.course = courseNames[0];
@@ -274,17 +274,15 @@ class BorderoTableManager {
     course.disabled = !isExternal || !level.value || courseNames.length === 0;
     week.value = Number.isInteger(this.courseSelection.week) && this.courseSelection.week >= 1 && this.courseSelection.week <= 53 ? this.courseSelection.week : 53;
     this.courseSelection.week = Number(week.value);
-    level.disabled = !season && !isExternal;
-    week.disabled = !(isExternal ? archiveSeason : season) || (!level.value && !isExternal) || (isExternal && level.value && courseNames.length > 1 && !course.value);
+    level.disabled = false;
+    week.disabled = !archiveSeason || (level.value && courseNames.length > 1 && !course.value);
     document.getElementById('course-board-season').textContent = isExternal
       ? archiveSeason ? `· ${archiveSeason} · archivio ${archive}` : '· Nessuna stagione acquisita'
       : season ? `· ${season.label || season.id}` : '· Nessuna stagione attiva';
     const ids = this.courseProgramTrackIds();
-    const externalRecords = archive === 'manual' ? null : window.courseArchives?.getRecords(archive, state) || [];
-    document.getElementById('course-board-status').textContent = archive !== 'manual' && !externalRecords?.length
-      ? `L’archivio ${archive === 'external' ? 'esterno' : 'unificato'} non contiene dati acquisiti.`
-      : !season && archive === 'manual'
-      ? 'Crea un programma e imposta la stagione attiva dalla pagina Programma corsi.'
+    const externalRecords = window.courseArchives?.getRecords(archive, state) || [];
+    document.getElementById('course-board-status').textContent = !externalRecords.length
+      ? 'L’archivio VSC_REGISTRO non contiene dati acquisiti.'
       : isExternal && level.value && courseNames.length > 1 && !course.value ? 'Seleziona il corso / la sede per distinguere le settimane.'
       : isExternal && !level.value ? `Archivio ${archiveSeason}: le settimane sono visibili nella colonna SETTIMANA; seleziona un livello o corso per restringere il contesto.`
       : ids ? `${ids.size} coreografie per ${level.value}, ${course.value || 'tutti i corsi'}, fino alla settimana ${week.value}. Gli altri filtri e la ricerca si applicano a questo elenco.`

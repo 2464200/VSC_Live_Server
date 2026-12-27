@@ -61,6 +61,8 @@ async function harness(page = false) {
     window.eval(`${read('Bordero/js/config.js')}\n${read('Bordero/pages/coreografie-corsi.js')}`);
     window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
     await tick();
+    await window.choreoCoursePage.googleSheetsRefreshPromise?.catch(() => {});
+    await tick();
   }
   return { dom, window, store, writes, authorize, setRemote: (value) => { remote = copy(value); }, setFetch: (fn) => { fetchImpl = fn; } };
 }
@@ -244,11 +246,29 @@ test('Google acquisition updates the external archive and offline refresh loads 
   assert.equal(archives.read().googleSheetsSync.fileArchiveAvailable, true);
 
   archives.readGoogleSheets = async () => { throw new Error('Google non disponibile'); };
-  page.readGoogleSheetFile = async () => ({ content: csv('002'), modifiedAt: '2026-12-27T10:00:00Z' });
+  page.readGoogleSheetFile = async () => ({ content: csv('002'), modifiedAt: new Date(Date.now() + 10000).toISOString() });
   await page.refreshGoogleSheets();
   assert.equal(archives.read().external.records[0].branoId, '002');
   assert.equal(archives.read().history.at(-1).external.records[0].branoId, '001');
   assert.match(h.window.document.getElementById('archive-result').textContent, /Caricata la copia locale/);
+});
+
+test('offline refresh never replaces a newer browser archive with an older or undated CSV', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const page = h.window.choreoCoursePage;
+  await page.googleSheetsRefreshPromise;
+  const archives = h.window.courseArchives;
+  const csv = (id) => `brano_id,titolo,corso,livello,settimana,anno_accademico\n${id},Alpha,Salsa,BASE,38,2026/2027`;
+  archives.persistExternal(archives.validateCsv(csv('001')), { acquiredAt: '2026-12-27T12:00:00Z' });
+  const previous = copy(archives.read().external);
+  archives.readGoogleSheets = async () => { throw new Error('Google non disponibile'); };
+  for (const modifiedAt of ['2026-12-27T10:00:00Z', '']) {
+    page.readGoogleSheetFile = async () => ({ content: csv('002'), modifiedAt });
+    await page.refreshGoogleSheets();
+    assert.deepEqual(copy(archives.read().external), previous);
+    assert.match(h.window.document.getElementById('archive-result').textContent, /Conservata la copia già acquisita/);
+  }
 });
 
 test('external export reports native save success and errors in the archive status', async (t) => {

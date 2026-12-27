@@ -73,6 +73,9 @@
     }
     const rows = parseCsv(source, true);
     if (!rows[0]?.some((cell) => clean(cell))) throw new Error('Il foglio Google non contiene intestazioni.');
+    if (rows.some((row) => row.length > rows[0].length)) {
+      throw new Error('Il foglio Google contiene righe con più colonne delle intestazioni; acquisizione annullata.');
+    }
     return rows.map((row) => rows[0].map((_header, index) => {
       const value = row[index] || '';
       return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
@@ -89,22 +92,34 @@
       while (nextIndex < selectedSheets.length && !firstError) {
         const index = nextIndex++;
         const sheet = selectedSheets[index];
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15000);
-        try {
-          const response = await fetchImpl(GOOGLE_SHEET_URL.replace('{gid}', sheet.gid), {
-            method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal,
-            headers: { Accept: 'text/csv' }
-          });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const csv = sanitizeSheetCsv(await response.text());
-          results[index] = { ...sheet, csv };
-        } catch (error) {
-          firstError = error.name === 'AbortError'
-            ? new Error(`Timeout leggendo il foglio “${sheet.label}”.`)
-            : new Error(`Lettura del foglio “${sheet.label}” non riuscita: ${error.message}`);
-        } finally {
-          clearTimeout(timer);
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          try {
+            const response = await fetchImpl(GOOGLE_SHEET_URL.replace('{gid}', sheet.gid), {
+              method: 'GET', mode: 'cors', cache: 'no-store', signal: controller.signal,
+              headers: { Accept: 'text/csv' }
+            });
+            if (!response.ok) {
+              const error = new Error(`HTTP ${response.status}`);
+              error.retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+              throw error;
+            }
+            const csv = sanitizeSheetCsv(await response.text());
+            results[index] = { ...sheet, csv };
+            break;
+          } catch (error) {
+            if (attempt === 0 && (error.name === 'AbortError' || error.name === 'TypeError' || error.retryable)) {
+              await new Promise((resolve) => setTimeout(resolve, 250));
+              continue;
+            }
+            if (!firstError) firstError = error.name === 'AbortError'
+              ? new Error(`Timeout leggendo il foglio “${sheet.label}”.`)
+              : new Error(`Lettura del foglio “${sheet.label}” non riuscita: ${error.message}`);
+            break;
+          } finally {
+            clearTimeout(timer);
+          }
         }
       }
     };

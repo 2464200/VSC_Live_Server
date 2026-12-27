@@ -257,6 +257,13 @@
         try {
           const archives = window.courseArchives;
           const local = await this.readGoogleSheetFile('google-sheet-registrazioni-latest.csv');
+          const current = archives.read().external;
+          const currentTime = Date.parse(current?.acquiredAt || '');
+          const localTime = Date.parse(local.modifiedAt || '');
+          if (current?.records?.length && (!Number.isFinite(currentTime) || !Number.isFinite(localTime) || localTime <= currentTime)) {
+            this.setArchiveMessage(`Aggiornamento Google non riuscito (${error.message}). Conservata la copia già acquisita: il CSV locale non risulta più recente.`, true);
+            return null;
+          }
           const preview = this.prepareExternalPreview(local.content, 'CSV locale · ultimo foglio Registrazioni acquisito');
           if (!preview.valid.length) throw new Error('Il CSV locale non contiene registrazioni valide.');
           const snapshot = archives.persistExternal({ ...preview, origin: 'CSV locale · ultimo foglio Registrazioni acquisito' }, {

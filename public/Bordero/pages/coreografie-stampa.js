@@ -369,20 +369,8 @@ class CoreografieStampaPage {
     const season = state?.seasons[state.activeSeason];
     const assignments = new Map();
     const assignmentsByLevel = new Map();
-    const archive = window.courseArchives?.getActive() || 'manual';
-    const sourceRecords = archive === 'manual'
-      ? (season?.records || [])
-      : (window.courseArchives?.getRecords(archive, state) || []);
+    const sourceRecords = window.courseArchives?.getRecords('external', state) || [];
     const expectedSeason = this.normalizeCourseSeason(season?.label || state?.activeSeason || '');
-    // Keep the original print modes tied to the manual curriculum, as before.
-    for (const record of season?.records || []) {
-      const week = Number(record.week);
-      if (!Number.isInteger(week) || week < 1 || week > 53) continue;
-      const id = String(record.branoId || '').trim();
-      if (!id) continue;
-      if (!assignments.has(id)) assignments.set(id, []);
-      assignments.get(id).push(week);
-    }
     const titleCounts = new Map();
     const normalizeTitle = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('it-IT');
     this.brani.forEach((brano) => {
@@ -396,7 +384,7 @@ class CoreografieStampaPage {
       if (activity && !['COREOGRAFIA SPIEGATA', 'COREOGRAFIA JOLLY'].includes(activity)) continue;
       const recordSeason = this.normalizeCourseSeason(record.season || '');
       if (expectedSeason && recordSeason && recordSeason !== expectedSeason) continue;
-      if (archive !== 'manual' && (!recordSeason || !record.course || !record.level)) continue;
+      if (!recordSeason || !record.course || !record.level) continue;
       let id = String(record.branoId || '').trim();
       if (!id) {
         const title = normalizeTitle(record.title || record.trackTitle);

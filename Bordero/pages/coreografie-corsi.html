@@ -18,8 +18,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script defer src="../js/firebase-cloud-client.js"></script>
   <script defer src="../js/choreo-program-store.js"></script>
-  <script defer src="../js/course-archives.js?v=20261227-1"></script>
-  <script defer src="coreografie-corsi.js?v=20261227-1"></script>
+  <script defer src="../js/course-archives.js?v=20261227-2"></script>
+  <script defer src="coreografie-corsi.js?v=20261227-2"></script>
 </head>
 <body>
   <div class="container choreo-course-page">
@@ -44,7 +44,7 @@
           <button id="btn-pick-external-csv" class="btn btn-secondary" type="button">Importa CSV esterno</button>
           <input id="external-csv-file" type="file" accept=".csv,text/csv" hidden />
         </div>
-        <p class="course-help">All’apertura della pagina e a ogni clic su <strong>Leggi fonte Google</strong> vengono acquisiti in background tutti i fogli pubblicati. Ogni foglio viene salvato come CSV aggiornato e come snapshot datato in <code>VSC_PROGRAMMA\google-sheets</code>; i CSV più recenti si possono scaricare qui sotto. Tutte le colonne, incluse le password, sono importate e conservate senza modifiche nei CSV locali e nell’archivio del browser: proteggi l’accesso alla cartella e al dispositivo. La scheda <strong>Registrazioni</strong> aggiorna l’Archivio esterno e la relativa vista in Programma della stagione; vengono riconosciute le colonne Data registrazione, Insegnante, Settimana, Sede corso, ID corso, Livello corso, Tipo attività, Livello coreografia e Coreografia. I titoli duplicati nel catalogo non ricevono un ID automatico finché la corrispondenza non è univoca. Non vengono mostrate le attività “Ripasso” e “Nessuna coreografia inserita”.</p>
+        <p class="course-help">All’apertura viene aggiornata in background la scheda Registrazioni, usando per cinque minuti una copia recente; con <strong>Leggi fonte Google</strong> vengono acquisiti tutti i fogli pubblicati. Ogni foglio acquisito viene salvato come CSV aggiornato e come snapshot datato in <code>VSC_PROGRAMMA\google-sheets</code>; i CSV più recenti si possono scaricare qui sotto. Le colonne, incluse le password, sono conservate nei CSV locali e nei record acquisiti dal browser: proteggi l’accesso alla cartella e al dispositivo. La scheda <strong>Registrazioni</strong> aggiorna l’Archivio esterno e la relativa vista in Programma della stagione; vengono riconosciute le colonne Data registrazione, Insegnante, Settimana, Sede corso, ID corso, Livello corso, Tipo attività, Livello coreografia e Coreografia. Le righe senza ID e titolo non entrano nel programma ma restano nel CSV. I titoli duplicati nel catalogo non ricevono un ID automatico finché la corrispondenza non è univoca. Non vengono mostrate le attività “Ripasso” e “Nessuna coreografia inserita”.</p>
         <p id="archive-metadata" class="course-help"></p>
         <div id="google-sheet-files" class="course-season-controls" aria-label="CSV archiviati dai fogli Google"></div>
         <div class="course-season-controls"><label for="archive-history-select">Versione precedente da recuperare<select id="archive-history-select" class="select-input"><option value="">Nessuna versione precedente</option></select></label><button id="btn-restore-archive" class="btn btn-secondary" type="button" disabled>Recupera versione</button></div>
