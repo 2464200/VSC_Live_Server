@@ -27,7 +27,7 @@
     "start:portable": "node scripts/start-portable.js"
   },
   "engines": {
-    "node": "^20 || ^22 || >=24"
+    "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "keywords": [
     "pdf",

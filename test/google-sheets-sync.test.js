@@ -3,7 +3,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { mergeSourceTables, syncSheet, SHEETS } = require('../Bordero/server/google-sheets-sync');
+const sheetEnvKeys = ['GOOGLE_SHEET_MODULO8', 'GOOGLE_SHEET_MODULO12'].flatMap((key) =>
+  [key, `${key}_RANGE`, `${key}_GID`, `${key}_PUBLIC_URL`]);
+const savedEnv = new Map(sheetEnvKeys.map((key) => [key, process.env[key]]));
+const dotenv = require(require.resolve('dotenv', { paths: [path.resolve(__dirname, '../Bordero/server')] }));
+const originalConfig = dotenv.config;
+let mergeSourceTables, syncSheet, SHEETS;
+try {
+  for (const key of sheetEnvKeys) delete process.env[key];
+  dotenv.config = () => ({ parsed: {} });
+  ({ mergeSourceTables, syncSheet, SHEETS } = require('../Bordero/server/google-sheets-sync'));
+} finally {
+  dotenv.config = originalConfig;
+  for (const [key, value] of savedEnv) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
 
 test('Modulo 8+12 reads the published Modulo 8 and the separate Modulo 12 sheet ranges', () => {
   const sheet = SHEETS.find((item) => item.name === 'Accoda 8+12');

@@ -9,9 +9,9 @@ Domenica,18:15,ENTRATICO,Corso BASE,Anna Beretta,BASE,CORSO-8232b37e-8fe3-40f4-9
 Mercoledì,19:15,PONTE SAN PIETRO,Corso AVANZATO 1,Anna Beretta,AVANZATO 1,CORSO-757c0f9e-d2c8-4c2c-9e29-15088a6140c8,21/09/2026,27/06/2027,FALSE,FALSE,Discoteca J-Club - Ponte San Pietro Via Guglielmo Marconi 23/B
 Mercoledì,20:30,PONTE SAN PIETRO,Corso AVANZATO 2,Anna Beretta,AVANZATO 2,CORSO-c337fc94-b0c3-4ec9-90e8-2c5f3264954d,21/09/2026,27/06/2027,FALSE,FALSE,Discoteca J-Club - Ponte San Pietro Via Guglielmo Marconi 23/B
 Martedì,20:00,TRESCORE BALNEARIO,Corso AVANZATO 2,Anna Beretta,AVANZATO 2,CORSO-c6d45ee2-1703-41b4-bec3-f80274d6891a,21/09/2026,27/06/2027,FALSE,FALSE,Palestra Sol House Dance School - Trescore Balneario Via Filippo Lussana
-Martedì,21:00,TRESCORE BALNEARIO,Corso SUPER AVANZATO 2,Anna Beretta,SUPER AVANZATO 2; SUPER AVANZATO 1,CORSO-c1d20a2d-418f-4985-975d-27fdc1c7156d,21/09/2026,27/06/2027,FALSE,FALSE,Palestra Sol House Dance School - Trescore Balneario Via Filippo Lussana
+Martedì,21:00,TRESCORE BALNEARIO,Corso SUPER AVANZATO 2,Anna Beretta,SUPER AVANZATO 2,CORSO-c1d20a2d-418f-4985-975d-27fdc1c7156d,21/09/2026,27/06/2027,FALSE,FALSE,Palestra Sol House Dance School - Trescore Balneario Via Filippo Lussana
 Venerdì,19:30,URGNANO,Corso BASE,Anna Beretta,BASE,CORSO-69113ddb-d658-4abc-b0ad-99ecfa375951,14/09/2026,27/06/2027,FALSE,FALSE,Perla Beach Club - Urgnano Via dei Curti 1066
-Venerdì,20:30,URGNANO,Corso SUPER AVANZATO 3,Anna Beretta,SUPER AVANZATO 3; SUPER AVANZATO 2,CORSO-8630146a-bc0e-4d3e-b369-666ce2899eb0,21/09/2026,27/06/2027,FALSE,FALSE,Perla Beach Club - Urgnano Via dei Curti 1066
+Venerdì,20:30,URGNANO,Corso SUPER AVANZATO 3,Anna Beretta,SUPER AVANZATO 3,CORSO-8630146a-bc0e-4d3e-b369-666ce2899eb0,21/09/2026,27/06/2027,FALSE,FALSE,Perla Beach Club - Urgnano Via dei Curti 1066
 Mercoledì,20:30,ALMÈ,Corso BASE,Barbara Bond,BASE,CORSO-8c2a8d10-402e-4d1a-9e0a-14edccfa04a3,14/09/2026,27/06/2027,FALSE,FALSE,Salone Oratorio Papa Giovanni XXIII - Almè Via Conciliazione 10
 Giovedì,20:30,ALMÈ,Corso INTERMEDIO,Barbara Bond,INTERMEDIO,CORSO-8f4affe1-3db9-4d88-be05-df2b246a7a71,14/09/2026,27/06/2027,FALSE,FALSE,Salone Oratorio Papa Giovanni XXIII - Almè Via Conciliazione 10
 Lunedì,20:00,TREVIOLO,Corso BASE,Barbara Bond,BASE,CORSO-f5e5a9ec-354e-442d-ada9-00b3b36642a0,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Sabor y Sentimiento - Treviolo Via dell'Innovazione 17
@@ -31,7 +31,7 @@ Mercoledì,21:40,MOZZO,Corso INTERMEDIO,Luca Patelli,INTERMEDIO,CORSO-6cf21149-b
 Giovedì,20:30,TRESCORE BALNEARIO,Corso INTERMEDIO,Luca Patelli,INTERMEDIO,CORSO-67b8402c-6c92-4e45-829a-fc50125df598,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Sol House Dance School - Trescore Balneario Via Filippo Lussana
 Giovedì,21:30,TRESCORE BALNEARIO,Corso BASE,Luca Patelli,BASE,CORSO-f9950515-c45c-490b-8757-bf7b3b4486d3,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Sol House Dance School - Trescore Balneario Via Filippo Lussana
 Mercoledì,20:20,VALTRIGHE,Corso SUPER AVANZATO 1,Luca Patelli,SUPER AVANZATO 1,CORSO-cb9d673d-47dc-4c2a-be15-ef45fb39dff7,21/09/2026,27/06/2027,FALSE,FALSE,Salone Oratorio San Zenone - Valtrighe di Mapello Via delle Rimembranze
-Mercoledì,20:30,BERGAMO (B.GO PALAZZO),Corso BASE,Mara Manenti,BASE,CORSO-6d192d1c-d6ad-4ca6-bc96-982efaa3debf,14/09/2026,27/06/2027,FALSE,FALSE,Scuola di ballo Mitica - Bergamo Via Ghislandi 63/B
+Mercoledì,20:30,BERGAMO (B.GO PALAZZO),Corso BASE,Mara Manenti,BASE,CORSO-6d192d1c-d6ad-4ca6-bc96-982efaa3debf,14/09/2026,20/12/2026,FALSE,FALSE,Scuola di ballo Mitica - Bergamo Via Ghislandi 63/B
 Lunedì,20:30,BOTTANUCO,Corso BASE,Mara Manenti,BASE,CORSO-4a8bcf30-4e57-4383-a4fd-abd38f9dd77e,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Scuola Elementare - Bottanuci Via Damiano Chiesa
 Lunedì,21:30,BOTTANUCO,Corso AVANZATO 1,Mara Manenti,AVANZATO 1,CORSO-6a1ec37b-e402-409f-94c2-7f7b2bd0b793,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Scuola Elementare - Bottanuci Via Damiano Chiesa
 Giovedì,20:30,GRUMELLO DEL MONTE,Corso BASE,Mara Manenti,BASE,CORSO-c47b65f5-f89d-4c13-a565-f99c9ad6310d,14/09/2026,27/06/2027,FALSE,FALSE,Palestra Scuola Elementare - Grumello del Monte Via Borlino 3
@@ -39,4 +39,4 @@ Giovedì,20:00,BERGAMO (TRIANGOLO),Corso BASE,Patrizia Longobardi,BASE,CORSO-349
 Lunedì,19:00,COLOGNO AL SERIO,Corso BASE,Valentina Peccati,BASE,CORSO-4b6fd1ef-a95c-4359-87e1-ccba00788b7d,14/09/2026,20/12/2026,FALSE,FALSE,Salone Bar Boccio - Cologno al Serio Via Circonvallazione 21
 Lunedì,20:00,COLOGNO AL SERIO,Corso INTERMEDIO,Valentina Peccati,INTERMEDIO,CORSO-a7560b44-7fab-411e-a4c7-92422b4c2c24,14/09/2026,27/06/2027,FALSE,FALSE,Salone Bar Boccio - Cologno al Serio Via Circonvallazione 21
 Lunedì,21:00,COLOGNO AL SERIO,Corso AVANZATO 1,Valentina Peccati,AVANZATO 1,CORSO-9ff8d8c5-8457-424a-b809-0e0342d40ca7,14/09/2026,27/06/2027,FALSE,FALSE,Salone Bar Boccio - Cologno al Serio Via Circonvallazione 21
-Giovedì,21:30,STEZZANO,Corso BASE 2,Valentina Peccati,BASE,CORSO-b17deb6e-e861-4eec-bcb2-15a42707f7bc,14/09/2026,27/06/2027,FALSE,FALSE,Salone Oratorio Sacro Cuore - Stezzano Via Santuario 4
+Giovedì,21:30,STEZZANO,Corso BASE 2,Valentina Peccati,BASE; INTERMEDIO,CORSO-b17deb6e-e861-4eec-bcb2-15a42707f7bc,14/09/2026,27/06/2027,FALSE,FALSE,Salone Oratorio Sacro Cuore - Stezzano Via Santuario 4

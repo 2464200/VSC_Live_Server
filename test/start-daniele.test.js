@@ -17,7 +17,7 @@ async function launch(options = {}) {
   let packagesInstalled = !options.outdatedPackages;
   let occupied = Boolean(options.occupied);
   const fakeProcess = {
-    versions: { node: options.nodeVersion || '24.0.0' }, platform: 'win32',
+    versions: { node: options.nodeVersion || '24.15.0' }, platform: 'win32',
     env: { ELECTRON_RUN_AS_NODE: '1', VSC_PROGRAMMA_DIR: '../VSC_PROGRAMMA' },
     on() {}, exit(code) { this.exitCode = code; }
   };
@@ -129,8 +129,18 @@ test('avviodaniele leaves an unrelated listener untouched and reports the confli
 });
 
 test('avviodaniele reports unsupported Node versions before changing processes or dependencies', async () => {
-  const result = await launch({ nodeVersion: '18.0.0' });
-  assert.equal(result.process.exitCode, 1);
-  assert.equal(result.operations.length, 0);
-  assert.ok(result.messages.some((message) => message.includes('non supportata')));
+  for (const nodeVersion of ['20.19.0', '22.22.1', '23.0.0', '24.14.0', '25.0.0', '27.0.0-alpha.0']) {
+    const result = await launch({ nodeVersion });
+    assert.equal(result.process.exitCode, 1);
+    assert.equal(result.operations.length, 0);
+    assert.ok(result.messages.some((message) => message.includes('non supportata')));
+  }
+});
+
+test('avviodaniele accepts the minimum supported Node versions', async () => {
+  for (const nodeVersion of ['22.22.2', '24.15.0', '26.0.0']) {
+    const result = await launch({ nodeVersion });
+    assert.equal(result.process.exitCode, undefined);
+    assert.ok(result.operations.some((operation) => operation.type === 'server'));
+  }
 });

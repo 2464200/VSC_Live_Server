@@ -25,6 +25,11 @@ Il progetto si basa su un unico punto di riferimento per la documentazione: ques
 
 Il flusso operativo standard è consolidato su `unified-server.js` sulla porta `5500`.
 
+Il runtime locale e i workflow Firebase usano Node.js 26 LTS. Gli script Python
+del progetto possono essere eseguiti con l'ambiente `.venv` basato su Python
+3.15; le relative dipendenze sono elencate in `requirements-dev.txt` e
+`LedDisplay/requirements.txt`.
+
 Supportati e attivi:
 - `node unified-server.js` — avvio diretto per sviluppo e test locale
 - `START-UNATTENDED.bat` — launcher Windows per avvio automatico senza interazione

@@ -176,7 +176,7 @@ if (-not (Test-CommandAvailable 'winget')) {
 } else {
     $packages = @(
         @{ Name = 'Node.js LTS'; Id = 'OpenJS.NodeJS.LTS' },
-        @{ Name = 'Python 3.14'; Id = 'Python.Python.3.14' },
+        @{ Name = 'Python 3.15'; Id = 'Python.Python.3.15' },
         @{ Name = 'Git'; Id = 'Git.Git' },
         @{ Name = 'GitHub Desktop'; Id = 'GitHub.GitHubDesktop' },
         @{ Name = 'AutoHotkey v2'; Id = 'AutoHotkey.AutoHotkey' },

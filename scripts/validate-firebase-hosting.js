@@ -71,8 +71,8 @@ function validateHosting() {
 
   const nodeEngine = packageJson.engines?.node || '';
   requireValue(
-    /(?:^|[| ])(?:\^|>=?)?\s*20(?:\.|[ |]|$)/.test(nodeEngine),
-    'package.json non dichiara Node.js 20 come runtime compatibile.',
+    /(?:^|\|\|)\s*(?:\^|>=)\s*26(?:\.\d+){0,2}\s*(?=\|\||$)/.test(nodeEngine),
+    'package.json non dichiara Node.js 26 come runtime compatibile.',
   );
 
   execFileSync('git', ['rev-parse', '--verify', '--quiet', compareRef], {

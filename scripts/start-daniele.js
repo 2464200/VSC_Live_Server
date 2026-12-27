@@ -16,11 +16,16 @@ let electronProcess = null;
 let interrupted = false;
 
 function checkNodeVersion() {
-  const [major] = process.versions.node.split('.').map(Number);
-  if (major !== 20 && major !== 22 && major < 24) {
+  const [major, minor, patch] = process.versions.node.split('.').map(Number);
+  const supported = !process.versions.node.includes('-') && (
+    major >= 26
+    || (major === 24 && minor >= 15)
+    || (major === 22 && (minor > 22 || (minor === 22 && patch >= 2)))
+  );
+  if (!supported) {
     throw new Error(
       `Versione Node.js ${process.versions.node} non supportata. ` +
-      'Installare Node.js 20, 22 o 24+ e riavviare VS Code.'
+      'Installare Node.js 22 da 22.22.2, 24 da 24.15.0 oppure 26+ e riavviare VS Code.'
     );
   }
 }
