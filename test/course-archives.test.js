@@ -129,63 +129,7 @@ test('academic season derivation handles a week crossing December and January', 
   assert.equal(result.valid[0].season, '2025/2026');
 });
 
-test('merge leaves both source arrays untouched and refuses missing-context and conflicting matches', () => {
-  const manual = [{ id: 'm1', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Salsa', season: '2026/2027', source: 'manual' }];
-  const external = [{ id: 'e1', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Salsa', courseId: 'course-123', season: '2026/2027', source: 'external' }];
-  const manualCopy = structuredClone(manual); const externalCopy = structuredClone(external);
-  const merged = archives.merge(manual, external);
-  assert.equal(merged.ok, true);
-  assert.equal(merged.records.length, 1);
-  assert.equal(merged.records[0].courseId, 'course-123');
-  assert.deepEqual(merged.records[0].provenance, ['manual', 'external']);
-  assert.deepEqual(manual, manualCopy); assert.deepEqual(external, externalCopy);
-  const ambiguous = archives.merge(manual, [{ ...external[0], season: '' }]);
-  assert.equal(ambiguous.ok, false);
-  const conflicting = archives.merge(manual, [{ ...external[0], instructor: 'Different' }]);
-  assert.equal(conflicting.ok, false);
-});
-
-test('title-only external suggestions are reported as ambiguous and cannot be auto-merged', () => {
-  const manual = [{ id: 'm1', branoId: '001', title: 'Café Country', week: 44, level: 'BASE', course: 'Salsa', season: '2026/2027', source: 'manual' }];
-  const external = [{ id: 'e1', branoId: '', title: 'Cafe Country', week: 44, level: 'BASE', course: 'Salsa', season: '2026/2027', source: 'external' }];
-  const rows = archives.compare(manual, external);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].status, 'ambiguous');
-  assert.match(rows[0].reason, /richiede conferma/);
-  assert.equal(archives.merge(manual, external).ok, false);
-});
-
-test('field-level merge requires an explicit choice and preserves source values and provenance', () => {
-  const manual = [{ id: 'm1', source: 'manual', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: '', season: '2026/2027', instructor: '', raw: { note: 'manual' } }];
-  const external = [{ id: 'e1', source: 'external', branoId: '001', title: 'Alpha', week: 38, level: 'BASE', course: 'Giovedì · ALZANO', courseId: 'course-123', season: '2026/2027', instructor: 'Anna', raw: { activity: 'ripasso' } }];
-  const comparison = archives.compare(manual, external);
-  assert.equal(comparison.length, 1);
-  assert.equal(comparison[0].status, 'ambiguous');
-  assert.equal(archives.merge(manual, external).ok, false);
-  const fields = Object.fromEntries(comparison[0].differences.map((field) => [field, field === 'instructor' ? 'external' : 'external']));
-  const resolution = { [comparison[0].key]: { mode: 'fields', fields, custom: {} } };
-  const result = archives.merge(manual, external, null, resolution);
-  assert.equal(result.ok, true);
-  assert.equal(result.records.length, 1);
-  assert.equal(result.records[0].course, 'Giovedì · ALZANO');
-  assert.equal(result.records[0].courseId, 'course-123');
-  assert.equal(result.records[0].instructor, 'Anna');
-  assert.deepEqual(result.records[0].provenance, ['manual', 'external']);
-  assert.deepEqual(result.records[0].rawSources, { manual: { note: 'manual' }, external: { activity: 'ripasso' } });
-  assert.deepEqual(result.picks[comparison[0].key], resolution[comparison[0].key]);
-});
-
-test('comparison surfaces course and week mismatches instead of treating them as equal', () => {
-  const manual = [{ branoId: '001', title: 'Alpha', week: 38, level: 'BASE', season: '2026/2027', course: 'Salsa' }];
-  const external = [{ branoId: '001', title: 'Alpha', week: 41, level: 'BASE', season: '2026/2027', course: 'Bachata' }];
-  const rows = archives.compare(manual, external);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].status, 'different');
-  assert.deepEqual(new Set(rows[0].differences), new Set(['course', 'week']));
-  assert.equal(archives.merge(manual, external).ok, false);
-});
-
-test('external acquisition is isolated, active choice is separate, and invalid input preserves prior data', () => {
+test('external acquisition is the only source and invalid input preserves prior data', () => {
   const storage = new Map();
   const original = { storage: global.localStorage, window: global.window, CustomEvent: global.CustomEvent };
   global.localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
@@ -201,15 +145,12 @@ test('external acquisition is isolated, active choice is separate, and invalid i
     assert.deepEqual(archives.read().external, saved);
     archives.setActive('external');
     assert.equal(archives.getActive(), 'external');
-    archives.setActive('manual');
-    assert.equal(archives.getActive(), 'manual');
+    assert.throws(() => archives.setActive('manual'), /unica fonte/);
+    assert.throws(() => archives.setActive('unified'), /unica fonte/);
     archives.persistExternal({ ...parsed, origin: 'aggiornamento in background' }, { activate: false });
-    assert.equal(archives.getActive(), 'manual');
-    assert.equal(archives.read().unified, null);
-    const manualSeason = { id: '2026-2027', label: '2026/2027', records: [{ id: 'm1', branoId: '001', week: 38 }] };
-    archives.backupManualSeason(manualSeason);
-    manualSeason.records[0].week = 41;
-    assert.equal(archives.read().manualBackups[0].season.records[0].week, 38);
+    assert.equal(archives.getActive(), 'external');
+    assert.deepEqual(archives.getRecords('manual', { records: [{ id: 'manual' }] }), parsed.valid);
+    assert.equal(archives.read().external.origin, 'aggiornamento in background');
   } finally {
     if (original.storage === undefined) delete global.localStorage; else global.localStorage = original.storage;
     if (original.window === undefined) delete global.window; else global.window = original.window;
@@ -217,7 +158,7 @@ test('external acquisition is isolated, active choice is separate, and invalid i
   }
 });
 
-test('one-time activation migration selects an already imported Google archive over the stale manual default', () => {
+test('a stale manual preference cannot override imported VSC_REGISTRO records', () => {
   const storage = new Map();
   const original = { storage: global.localStorage, window: global.window, CustomEvent: global.CustomEvent };
   global.localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
@@ -227,8 +168,8 @@ test('one-time activation migration selects an already imported Google archive o
     storage.set('bordero_course_archives_v1', JSON.stringify({ external: { origin: 'Endpoint Apps Script', records: [{ id: 'imported' }] } }));
     storage.set('bordero_course_archive_active_v1', 'manual');
     assert.equal(archives.getActive(), 'external');
-    archives.setActive('manual');
-    assert.equal(archives.getActive(), 'manual');
+    assert.deepEqual(archives.getRecords('manual', {}), [{ id: 'imported' }]);
+    assert.throws(() => archives.setActive('manual'), /unica fonte/);
   } finally {
     if (original.storage === undefined) delete global.localStorage; else global.localStorage = original.storage;
     if (original.window === undefined) delete global.window; else global.window = original.window;

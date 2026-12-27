@@ -4038,7 +4038,7 @@
     "autore": "chris young",
     "compositore": "",
     "durata": "03:16",
-    "richieste": "1"
+    "richieste": ""
   },
   {
     "id": "450",
@@ -5325,6 +5325,42 @@
     "autore": "blake proehl",
     "compositore": "",
     "durata": "02:43",
+    "richieste": ""
+  },
+  {
+    "id": "593",
+    "titolo": "MY MARIA",
+    "brano": "home forever feels",
+    "autore": "kenny chesney",
+    "compositore": "",
+    "durata": "03:08",
+    "richieste": ""
+  },
+  {
+    "id": "594",
+    "titolo": "MY MARIA",
+    "brano": "there's your trouble",
+    "autore": "the chicks",
+    "compositore": "",
+    "durata": "03:13",
+    "richieste": ""
+  },
+  {
+    "id": "595",
+    "titolo": "CHEYENNE",
+    "brano": "why don't we just dance",
+    "autore": "josh turner",
+    "compositore": "",
+    "durata": "03:12",
+    "richieste": ""
+  },
+  {
+    "id": "597",
+    "titolo": "TUSH PUSH",
+    "brano": "marie marie",
+    "autore": "shakin' stevens",
+    "compositore": "",
+    "durata": "02:46",
     "richieste": ""
   }
 ]

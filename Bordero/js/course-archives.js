@@ -14,7 +14,6 @@
   'use strict';
   const STORAGE_KEY = 'bordero_course_archives_v1';
   const PREF_KEY = 'bordero_course_archive_active_v1';
-  const ACTIVE_MIGRATION_KEY = 'bordero_course_archive_active_migrated_v1';
   const GOOGLE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSGT0qpTsOI4OGeceaWqtkJ0zzayML5E9NADxLWkVQ4WYhI8cMHVKUafQDXN_hjecjKag7yK9bGHm2C/pub?gid={gid}&single=true&output=csv';
   const GOOGLE_SHEETS = [
     { key: 'catalogo-brani', label: 'Catalogo brani', gid: '0' },
@@ -193,10 +192,6 @@
     if (!headers.length) throw new Error('La risposta JSON non contiene colonne importabili.');
     return [headers.map(quote).join(','), ...rows.map((row) => headers.map((header) => quote(row[header])).join(','))].join('\n');
   }
-  function manualRecords(state) {
-    const season = state?.seasons?.[state.activeSeason];
-    return (season?.records || []).map((r, i) => ({ id: `manual-${clean(r.id) || i}`, branoId: clean(r.branoId), title: clean(r.trackTitle), week: Number(r.week), course: clean(r.course), level: clean(r.level), season: clean(season.label || season.id), sourceId: clean(r.id), source: 'manual', raw: clone(r) }));
-  }
   function compareExternalSnapshot(previous = [], incoming = []) {
     const oldRecords = new Map(previous.map((record) => [clean(record.id), record]));
     const newRecords = new Map(incoming.map((record) => [clean(record.id), record]));
@@ -304,27 +299,15 @@
     return { ok: true, records, picks, previous: previous || null, rows };
   }
   function read() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"external":null,"unified":null,"history":[],"manualBackups":[]}'); }
-    catch { return { external: null, unified: null, history: [], manualBackups: [] }; }
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"external":null,"history":[],"operations":[],"googleSheetsSync":null}'); }
+    catch { return { external: null, history: [], operations: [], googleSheetsSync: null }; }
   }
   function getActive() {
-    try {
-      const selected = localStorage.getItem(PREF_KEY);
-      const imported = read().external;
-      if (!localStorage.getItem(ACTIVE_MIGRATION_KEY)) {
-        localStorage.setItem(ACTIVE_MIGRATION_KEY, '1');
-        if (imported?.records?.length && (!selected || (selected === 'manual' && /google|apps script/i.test(imported.origin || '')))) {
-          localStorage.setItem(PREF_KEY, 'external');
-          return 'external';
-        }
-      }
-      if (selected) return selected;
-      return imported?.records?.length ? 'external' : 'manual';
-    } catch { return 'manual'; }
+    return 'external';
   }
   function setActive(value) {
-    if (!['manual', 'external', 'unified'].includes(value)) throw new Error('Archivio non riconosciuto.');
-    localStorage.setItem(PREF_KEY, value); window.dispatchEvent(new CustomEvent('bordero:course-archive-changed', { detail: { archive: value } }));
+    if (value !== 'external') throw new Error('VSC_REGISTRO è l’unica fonte dati disponibile.');
+    window.dispatchEvent(new CustomEvent('bordero:course-archive-changed', { detail: { archive: 'external' } }));
   }
   function persistExternal(imported, { activate = true, acquiredAt = '' } = {}) {
     if (!imported.valid.length) throw new Error('Nessun record valido: l’ultima acquisizione resta invariata.');
@@ -334,7 +317,6 @@
     state.operations = [...(state.operations || []), { action: 'external-import', at: timestamp, records: imported.valid.length, rejected: imported.rejected.length, removed: snapshot.delta.removed.length, changed: snapshot.delta.changed.length, origin: snapshot.origin }].slice(-50);
     state.external = snapshot; localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     if (activate) setActive('external');
-    localStorage.setItem(ACTIVE_MIGRATION_KEY, '1');
     window.dispatchEvent(new CustomEvent('bordero:course-archive-updated')); return snapshot;
   }
   function persistGoogleSheetsSync(sync) {
@@ -382,9 +364,7 @@
     return state;
   }
   function getRecords(archive, manualState) {
-    if (archive === 'external') return read().external?.records || [];
-    if (archive === 'unified') return read().unified?.records || [];
-    return manualRecords(manualState);
+    return read().external?.records || [];
   }
   async function readExternal() {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10000);
@@ -397,5 +377,5 @@
       throw new Error(`Lettura remota non verificabile: ${error.message}`);
     } finally { clearTimeout(timer); }
   }
-  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, findCatalogTitleMatches, externalPayloadToCsv, manualRecords, compareExternalSnapshot, compare, merge, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, persistUnified, backupManualSeason, restoreHistory, getRecords, readExternal };
+  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, findCatalogTitleMatches, externalPayloadToCsv, compareExternalSnapshot, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, restoreHistory, getRecords, readExternal };
 });

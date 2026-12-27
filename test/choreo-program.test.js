@@ -146,243 +146,6 @@ test('sync sends edited seasons only, preserving archives changed by another PC'
   assert.equal(h.store.getState().seasons[archive.id].records[0].branoId, '004');
 });
 
-async function importText(h, text) {
-  Object.defineProperty(h.window.document.getElementById('course-csv-file'), 'files', {
-    configurable: true, value: [{ text: async () => text }]
-  });
-  await h.window.choreoCoursePage.importCsv();
-}
-
-test('calendar shows Italian dates, browses months and copies the clicked ISO week into the form', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  page.openCalendar();
-  const document = h.window.document;
-  const output = document.getElementById('course-calendar-week');
-  const input = document.getElementById('course-record-week');
-  page.selectCalendarDate(new h.window.Date(2026, 9, 14, 12));
-  assert.match(document.getElementById('course-calendar-selected-date').textContent, /mercoledì.*14 ottobre 2026/);
-  assert.equal(document.getElementById('course-calendar-month').textContent, 'ottobre 2026');
-  assert.equal(output.textContent, 'Settimana 42 · 2026');
-  assert.equal(input.value, '42');
-  const days = document.getElementById('course-calendar-days');
-  assert.equal(days.children.length, 42);
-  assert.equal(days.firstElementChild.dataset.date, '2026-09-28');
-  assert.equal(days.lastElementChild.dataset.date, '2026-11-08');
-  let changes = 0;
-  input.addEventListener('change', () => { changes += 1; });
-  days.querySelector('[data-date="2026-10-19"]').click();
-  assert.equal(output.textContent, 'Settimana 43 · 2026');
-  assert.equal(input.value, '43');
-  assert.equal(changes, 1);
-  assert.equal(days.querySelector('[aria-pressed="true"]').dataset.date, '2026-10-19');
-  assert.equal(document.activeElement.dataset.date, '2026-10-19');
-  document.getElementById('course-calendar-next').click();
-  assert.equal(document.getElementById('course-calendar-month').textContent, 'novembre 2026');
-  assert.equal(input.value, '43', 'browsing does not change the selected week');
-  assert.equal(days.querySelectorAll('[tabindex="0"]').length, 1);
-  document.getElementById('course-calendar-prev').click();
-  days.querySelector('[data-date="2026-11-01"]').click();
-  assert.equal(document.getElementById('course-calendar-month').textContent, 'novembre 2026');
-  assert.equal(input.value, '44');
-  days.querySelector('[aria-pressed="true"]').dispatchEvent(new h.window.KeyboardEvent('keydown', {
-    key: 'ArrowRight', bubbles: true
-  }));
-  assert.equal(document.activeElement.dataset.date, '2026-11-02');
-  assert.equal(input.value, '45');
-  const toggle = document.getElementById('course-calendar-toggle');
-  toggle.click();
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  assert.equal(document.getElementById('course-calendar-body').hidden, true);
-  assert.equal(output.textContent, 'Settimana 45 · 2026');
-  toggle.click();
-  assert.equal(document.getElementById('course-calendar-body').hidden, false);
-  document.getElementById('course-calendar-today').click();
-  assert.equal(output.dataset.date, page.calendarDateKey(new h.window.Date()));
-  assert.equal(days.querySelector('[aria-current="date"]').getAttribute('aria-pressed'), 'true');
-  page.selectCalendarDate(new h.window.Date(2026, 11, 14, 12));
-  document.getElementById('course-calendar-next').click();
-  assert.equal(document.getElementById('course-calendar-month').textContent, 'gennaio 2027');
-  document.getElementById('course-calendar-prev').click();
-  assert.equal(document.getElementById('course-calendar-month').textContent, 'dicembre 2026');
-});
-
-test('floating calendar opens, closes and stays within the viewport when dragged or resized', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  const document = h.window.document;
-  const panel = document.getElementById('course-calendar');
-  const opener = document.getElementById('btn-open-course-calendar');
-  const handle = document.getElementById('course-calendar-drag');
-  assert.equal(panel.hidden, true);
-  assert.equal(panel.parentNode, document.body);
-  panel.getBoundingClientRect = () => ({
-    left: parseFloat(panel.style.left) || 0, top: parseFloat(panel.style.top) || 0, width: 320, height: 520
-  });
-  opener.click();
-  assert.equal(panel.hidden, false);
-  assert.equal(opener.getAttribute('aria-expanded'), 'true');
-  assert.equal(document.activeElement, handle);
-  page.positionCalendar(100, 100);
-  const pointer = (type, x, y) => {
-    const event = new h.window.MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true });
-    Object.defineProperty(event, 'pointerId', { value: 1 });
-    handle.dispatchEvent(event);
-  };
-  pointer('pointerdown', 110, 110);
-  pointer('pointermove', 300, 200);
-  assert.equal(panel.style.left, '290px');
-  assert.equal(panel.style.top, '190px');
-  pointer('pointermove', 3000, 3000);
-  assert.equal(panel.style.left, `${h.window.innerWidth - 328}px`);
-  assert.equal(panel.style.top, `${h.window.innerHeight - 528}px`);
-  pointer('pointerup', 3000, 3000);
-  pointer('pointermove', 20, 20);
-  assert.equal(panel.style.left, `${h.window.innerWidth - 328}px`, 'pointer release stops dragging');
-  Object.defineProperty(h.window, 'innerWidth', { configurable: true, value: 360 });
-  Object.defineProperty(h.window, 'innerHeight', { configurable: true, value: 620 });
-  h.window.dispatchEvent(new h.window.Event('resize'));
-  assert.equal(panel.style.left, '32px');
-  assert.equal(panel.style.top, '92px');
-  handle.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-  assert.equal(panel.style.left, '12px');
-  page.selectCalendarDate(page.calendarDateFromKey('2026-10-14'));
-  assert.match(opener.textContent, /sett\. 42/);
-  h.window.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape' }));
-  assert.equal(panel.hidden, true);
-  assert.equal(opener.getAttribute('aria-expanded'), 'false');
-  assert.equal(document.activeElement, opener);
-  opener.click();
-  assert.equal(panel.style.left, '12px', 'reopening retains the chosen position');
-  document.getElementById('course-calendar-close').click();
-  assert.equal(panel.hidden, true);
-});
-
-test('calendar handles ISO year boundaries, leap days, daylight saving and week 53 import/export', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  const document = h.window.document;
-  for (const [date, week, year] of [
-    ['2026-01-01', 1, 2026], ['2026-01-04', 1, 2026], ['2026-01-05', 2, 2026],
-    ['2026-10-14', 42, 2026], ['2026-12-28', 53, 2026], ['2026-12-31', 53, 2026],
-    ['2027-01-01', 53, 2026], ['2027-01-03', 53, 2026], ['2027-01-04', 1, 2027],
-    ['2024-12-30', 1, 2025], ['2024-02-29', 9, 2024],
-    ['2026-03-29', 13, 2026], ['2026-03-30', 14, 2026],
-    ['2026-10-25', 43, 2026], ['2026-10-26', 44, 2026]
-  ]) {
-    page.selectCalendarDate(page.calendarDateFromKey(date));
-    const output = document.getElementById('course-calendar-week');
-    assert.equal(output.textContent, `Settimana ${week} · ${year}`, date);
-    assert.equal(document.getElementById('course-record-week').value, String(week), date);
-    assert.equal(document.getElementById('course-record-week').validity.rangeOverflow, false);
-  }
-  await importText(h, 'anno_accademico,livello,settimana,brano_id\n2026/2027,BASE,53,001');
-  assert.equal(h.store.getState().seasons[year].records[0].week, 53);
-  assert.match(document.getElementById('course-records-body').textContent, /SETT\. 53/);
-  page.selectCalendarDate(page.calendarDateFromKey('2026-12-31'));
-  document.getElementById('course-record-level').value = 'BASE';
-  page.setSongSelection('002');
-  await page.saveRecord({ preventDefault() {} });
-  assert.equal(h.store.getState().seasons[year].records.find((item) => item.branoId === '002').week, 53);
-  assert.equal(document.getElementById('course-record-week').value, '53', 'form reset keeps the selected calendar week');
-  let exported;
-  page.download = (_name, text) => { exported = text; };
-  page.exportSeason();
-  assert.match(exported, /2026\/2027,BASE,53,001/);
-  assert.match(exported, /2026\/2027,BASE,53,002/);
-});
-
-test('course levels come only from the catalog, without blank or duplicate values', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  const songs = [
-    { id: '001', titolo: 'Uno', info_livello: ' base ' },
-    { id: '002', titolo: 'Due', 'info livello': 'BASE' },
-    { id: '003', titolo: 'Tre', info_livello: ' super   avanzato 1+2 ' },
-    { id: '004', titolo: 'Quattro', info_livello: 'SUPER AVANZATO 3' },
-    { id: '005', titolo: 'Cinque', info_livello: 'ALTRE COREO' },
-    { id: '006', titolo: 'Sei', info_livello: '  ' },
-    { id: '007', titolo: 'Sette' }
-  ];
-  h.window.dataLoader.loadBrani = async () => songs;
-  await page.refreshCatalog();
-  const values = (id) => Array.from(h.window.document.getElementById(id).options, (option) => option.value);
-  const expected = ['', 'ALTRE COREO', 'BASE', 'SUPER AVANZATO 1+2', 'SUPER AVANZATO 3'];
-  assert.deepEqual(values('course-record-level'), expected);
-  assert.deepEqual(values('course-records-level-filter'), expected);
-  assert.equal(page.resolveLevel(' super avanzato 1+2 '), 'SUPER AVANZATO 1+2');
-  assert.equal(page.resolveLevel('SUPER AVANZATO 1-2'), '');
-  assert.equal(page.resolveLevel('AVANZATO'), '');
-  const header = 'anno_accademico,livello,settimana,brano_id\n';
-  await importText(h, header + '2026/2027,SUPER AVANZATO 3,1,004');
-  assert.equal(h.store.getState().seasons[year].records[0].level, 'SUPER AVANZATO 3');
-  await importText(h, header + '2026/2027,AVANZATO,1,001');
-  assert.equal(h.window.document.getElementById('course-import-status').classList.contains('is-error'), true);
-
-  page.setCatalog([{ id: '008', titolo: 'Otto', info_livello: 'NUOVO LIVELLO' }]);
-  let template;
-  page.download = (_name, content) => { template = content; };
-  page.downloadTemplate();
-  assert.match(template, /2026\/2027,NUOVO LIVELLO,1,008/);
-  assert.doesNotMatch(template, /BASE|INTERMEDIO/);
-  page.setCatalog([]);
-  assert.deepEqual(values('course-record-level'), ['']);
-  assert.equal(h.store.getState().seasons[year].records[0].level, 'SUPER AVANZATO 3');
-});
-
-test('each completed Google sync reloads levels and preserves valid form and filter selections', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  await h.store.saveSeason(season([record('001')]));
-  page.render(year);
-  const document = h.window.document;
-  const level = document.getElementById('course-record-level');
-  const filter = document.getElementById('course-records-level-filter');
-  const week = document.getElementById('course-records-week-filter');
-  level.value = filter.value = 'BASE';
-  filter.dispatchEvent(new h.window.Event('change'));
-  week.value = '3';
-  week.dispatchEvent(new h.window.Event('change'));
-  page.setSongSelection('001');
-  let reads = 0;
-  let songs = [
-    { id: '001', titolo: 'Coreografia aggiornata', info_livello: 'BASE' },
-    { id: '002', titolo: 'Due', info_livello: 'SUPER AVANZATO 3' }
-  ];
-  h.window.dataLoader.loadBrani = async () => { reads += 1; return songs; };
-  const state = { inProgress: true, lastCompletedAt: '2026-10-14T10:00:00Z' };
-  h.setFetch(async () => ({ ok: true, json: async () => ({ ok: true, state }) }));
-  await page.checkGoogleCatalogSync();
-  assert.equal(reads, 0, 'wait for Google to finish writing CSV files');
-  state.inProgress = false;
-  await page.checkGoogleCatalogSync();
-  assert.equal(reads, 1);
-  assert.equal(level.value, 'BASE');
-  assert.equal(filter.value, 'BASE');
-  assert.equal(week.value, '3');
-  assert.equal(page.selectedSongId(), '001');
-  assert.match(document.getElementById('course-record-song').value, /Coreografia aggiornata/);
-  assert.equal(page.resolveLevel('SUPER AVANZATO 3'), 'SUPER AVANZATO 3');
-  assert.equal(page.resolveLevel('INTERMEDIO'), '');
-  await page.checkGoogleCatalogSync();
-  assert.equal(reads, 1, 'unchanged Google status does not reload the catalog');
-  songs = [{ id: '001', titolo: 'Uno', info_livello: 'NUOVO LIVELLO' }];
-  state.lastCompletedAt = '2026-10-14T10:05:00Z';
-  h.window.dispatchEvent(new h.window.Event('focus'));
-  await tick();
-  assert.equal(reads, 2);
-  assert.equal(level.value, '');
-  assert.equal(filter.value, '');
-  assert.equal(page.recordsFilter.level, '');
-  assert.equal(week.value, '3');
-  assert.equal(page.resolveLevel('NUOVO LIVELLO'), 'NUOVO LIVELLO');
-});
-
 test('cloud and other-tab catalog updates refresh levels and take precedence over an older CSV read', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
@@ -409,131 +172,6 @@ test('cloud and other-tab catalog updates refresh levels and take precedence ove
   assert.equal(page.resolveLevel('GOLD'), 'GOLD');
 });
 
-test('CSV import creates and selects the correct season with leading-zero IDs; export reimports', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const pattern = h.window.document.getElementById('new-season-label').pattern;
-  assert.equal(new RegExp(`^(?:${pattern})$`, 'v').test('2026/2027'), true);
-  await importText(h, '\uFEFFanno_accademico;livello;settimana;brano_id\r\n2026/2027;BASE;1;001\r\n2026/2027;INTERMEDIO;2;002\r\n');
-  assert.equal(h.window.document.getElementById('course-season-select').value, year);
-  const state = h.store.getState();
-  assert.equal(state.activeSeason, year);
-  assert.equal(state.seasons[year].records[0].branoId, '001');
-  assert.match(h.window.document.getElementById('course-import-status').textContent, /Importate 2/);
-  let exported;
-  h.window.choreoCoursePage.download = (_name, text) => { exported = text; };
-  h.window.choreoCoursePage.exportSeason();
-  await importText(h, exported);
-  assert.equal(h.store.getState().seasons[year].records.length, 2);
-  assert.equal(h.window.courseArchives.read().manualBackups.length, 1);
-  await h.store.saveSeason({ ...h.store.getState().seasons[year], records: [] });
-  h.window.choreoCoursePage.state = h.store.getState();
-  h.window.choreoCoursePage.renderArchiveMetadata();
-  h.window.document.getElementById('manual-backup-select').value = '0';
-  await h.window.choreoCoursePage.restoreManualBackup();
-  assert.equal(h.store.getState().seasons[year].records.length, 2, 'manual backup restores the pre-replacement program');
-});
-
-test('manual entries and CSV allow more than five choreographies per level/week', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  const document = h.window.document;
-  const header = 'anno_accademico,livello,settimana,brano_id\n';
-  const rows = (count) => Array.from({ length: count }, (_, index) =>
-    `2026/2027,BASE,1,${String(index + 1).padStart(3, '0')}`).join('\n');
-  await importText(h, header + rows(5));
-  const save = async (id, week = 1, level = 'BASE') => {
-    document.getElementById('course-record-week').value = String(week);
-    document.getElementById('course-record-level').value = level;
-    page.setSongSelection(id);
-    await page.saveRecord({ preventDefault() {} });
-  };
-  await save('006');
-  assert.equal(h.store.getState().seasons[year].records.length, 6);
-  assert.match(document.getElementById('course-record-status').textContent, /Salvato su questo PC/);
-  await importText(h, header + rows(6));
-  assert.equal(document.getElementById('course-import-status').classList.contains('is-error'), false);
-  assert.equal(h.store.getState().seasons[year].records.length, 6);
-});
-
-test('invalid CSV cannot replace a saved program: duplicates, years, unknown IDs', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const header = 'anno_accademico,livello,settimana,brano_id\n';
-  await importText(h, `${header}2026/2027,BASE,1,001`);
-  const original = JSON.stringify(h.store.getState());
-  let confirmations = 0;
-  h.window.confirm = () => { confirmations += 1; return true; };
-  for (const rows of [
-    '2026/2027,BASE,1,001\n2026/2027,BASE,2,001',
-    '2026/2027,BASE,1,001\n2027/2028,BASE,1,002',
-    '2026/2027,BASE,1,999',
-    '2026/2028,BASE,1,001',
-    '2026/2027,BASE,54,001'
-  ]) {
-    await importText(h, header + rows);
-    assert.equal(JSON.stringify(h.store.getState()), original);
-    assert.equal(h.window.document.getElementById('course-import-status').classList.contains('is-error'), true);
-  }
-  assert.equal(confirmations, 0);
-});
-
-test('local browser loads a CSV from the program folder and saves exports/models back to that folder', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const csv = 'anno_accademico,livello,settimana,brano_id\n2026/2027,BASE,1,001\n';
-  const saved = [];
-  h.setFetch(async (url, options = {}) => ({ ok: true, status: 200, json: async () => {
-    if (options.method === 'POST') {
-      const file = JSON.parse(options.body);
-      saved.push(file);
-      return { ok: true, directory: 'C:\\VSC_PROGRAMMA', filePath: `C:\\VSC_PROGRAMMA\\${file.name}` };
-    }
-    return { ok: true, directory: 'C:\\VSC_PROGRAMMA', files: [{ name: 'programma.csv' }], name: 'programma.csv', content: csv };
-  } }));
-  const page = h.window.choreoCoursePage;
-  await page.pickCsv();
-  assert.equal(h.window.document.getElementById('course-file-picker-panel').hidden, false);
-  h.window.document.getElementById('course-file-list').value = 'programma.csv';
-  await page.chooseFolderCsv();
-  assert.equal(h.window.document.getElementById('course-selected-csv').textContent, 'programma.csv');
-  await page.importCsv();
-  assert.equal(h.store.getState().seasons[year].records[0].branoId, '001');
-  await page.exportSeason();
-  await page.downloadTemplate();
-  assert.equal(saved[0].name, 'programma-coreografie-2026-2027.csv');
-  assert.equal(saved[1].name, 'programma-coreografie-modello.csv');
-  assert.match(saved[0].content, /2026\/2027,BASE,1,001/);
-  assert.match(h.window.document.getElementById('course-import-status').textContent, /CSV salvato: C:\\VSC_PROGRAMMA/);
-});
-
-test('Electron program import/export uses the native file bridge and retains selected file on cancellation', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const csv = 'anno_accademico,livello,settimana,brano_id\n2026/2027,BASE,1,001\n';
-  let canceled = false;
-  const saved = [];
-  h.window.electronAPI = { courseProgramFiles: {
-    getDirectory: async () => ({ ok: true, directory: 'C:\\VSC_PROGRAMMA' }),
-    openCsv: async () => canceled ? { ok: true, canceled: true } : { ok: true, name: 'programma.csv', content: csv },
-    saveCsv: async (file) => { saved.push(file); return { ok: true, filePath: `C:\\VSC_PROGRAMMA\\${file.name}` }; }
-  } };
-  const page = h.window.choreoCoursePage;
-  await page.initializeFileDirectory();
-  assert.equal(h.window.document.getElementById('course-file-directory').textContent, 'Cartella programma: C:\\VSC_PROGRAMMA');
-  await page.pickCsv();
-  canceled = true;
-  await page.pickCsv();
-  assert.equal(page.selectedCsv.name, 'programma.csv');
-  await page.importCsv();
-  await page.exportSeason();
-  await page.downloadTemplate();
-  assert.equal(saved.length, 2);
-  assert.equal(saved[0].name, 'programma-coreografie-2026-2027.csv');
-  assert.equal(saved[1].name, 'programma-coreografie-modello.csv');
-});
-
 test('canceling replacement of an existing program CSV does not overwrite it', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
@@ -542,67 +180,6 @@ test('canceling replacement of an existing program CSV does not overwrite it', a
   h.window.confirm = () => false;
   await h.window.choreoCoursePage.download('programma.csv', 'contenuto', 'text/csv');
   assert.equal(attempts, 1);
-});
-
-test('weekly choreography input accepts ID, full name and suggestions while saving catalog IDs', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  await h.store.saveSeason(season());
-  const page = h.window.choreoCoursePage;
-  page.render(year);
-  const input = h.window.document.getElementById('course-record-song');
-  const options = h.window.document.getElementById(input.getAttribute('list'));
-  assert.equal(input.tagName, 'INPUT');
-  assert.equal(options.options.length, 6);
-  input.value = '2';
-  input.dispatchEvent(new h.window.Event('change'));
-  assert.match(input.value, /^002 · Coreografia 002/);
-  h.window.document.getElementById('course-record-level').value = 'BASE';
-  await page.saveRecord({ preventDefault() {} });
-  assert.equal(h.store.getState().seasons[year].records[0].branoId, '002');
-  assert.equal(input.value, '');
-  input.value = 'coreografia 001';
-  assert.equal(page.selectedSongId(), '001');
-  input.value = options.options[2].value;
-  assert.equal(page.selectedSongId(), '003');
-  h.window.document.querySelector('[data-action="edit"]').click();
-  assert.match(input.value, /^002 · Coreografia 002/);
-  h.window.document.getElementById('course-record-week').value = '2';
-  await page.saveRecord({ preventDefault() {} });
-  assert.equal(h.store.getState().seasons[year].records[0].branoId, '002');
-  assert.equal(h.store.getState().seasons[year].records[0].week, 2);
-});
-
-test('program page resolves ambiguous A+B fields explicitly, previews, and persists an independent archive', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  const page = h.window.choreoCoursePage;
-  const manual = record('001');
-  await h.store.saveSeason(season([manual]));
-  await h.store.setActiveSeason(year);
-  page.state = h.store.getState();
-  page.render(year);
-  h.window.courseArchives.persistExternal({
-    valid: [{ id: 'external-1', sourceId: 'external-1', source: 'external', branoId: '001', title: 'Coreografia 001', course: 'Giovedì · ALZANO', level: 'BASE', week: 1, season: '2026/2027', instructor: 'Anna', raw: { registration: 'external' } }],
-    rejected: [], ambiguous: [], total: 1
-  });
-  page.compareArchives();
-  assert.equal(page.archiveComparisonRows.length, 1);
-  assert.equal(page.archiveComparisonRows[0].status, 'ambiguous');
-  const key = page.archiveComparisonRows[0].key;
-  h.window.document.querySelector(`[data-archive-resolution="${key}"]`).value = 'fields';
-  h.window.document.querySelectorAll(`[data-archive-field-choice="${key}"]`).forEach((select) => { select.value = 'external'; });
-  await page.buildUnifiedArchive();
-  const saveButton = h.window.document.querySelector('#archive-preview button.btn-primary');
-  assert.ok(saveButton, 'field decisions produce a reviewable save preview');
-  saveButton.click();
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  const unified = h.window.courseArchives.read().unified;
-  assert.equal(unified.records.length, 1);
-  assert.equal(unified.records[0].course, 'Giovedì · ALZANO');
-  assert.deepEqual(Array.from(unified.records[0].provenance), ['manual', 'external']);
-  assert.equal(h.store.getState().seasons[year].records[0].course, undefined, 'manual source remains unchanged');
-  assert.equal(h.window.courseArchives.read().external.records[0].course, 'Giovedì · ALZANO', 'external source remains unchanged');
 });
 
 test('Google import preview resolves unique choreography titles to catalog IDs and flags only duplicates', async (t) => {
@@ -623,31 +200,78 @@ test('Google import preview resolves unique choreography titles to catalog IDs a
   assert.match(h.window.document.getElementById('archive-preview').textContent, /titolo ambiguo/);
 });
 
-test('unknown and ambiguous choreography text cannot be saved; choosing a suggestion resolves ambiguity', async (t) => {
+test('local VSC_REGISTRO import previews and acquires records without altering the manual store', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
-  await h.store.saveSeason(season());
   const page = h.window.choreoCoursePage;
-  page.brani[0].titolo = 'Stesso nome';
-  page.brani[1].titolo = 'Stesso nome';
-  page.populateSongOptions();
-  page.render(year);
-  const input = h.window.document.getElementById('course-record-song');
-  h.window.document.getElementById('course-record-level').value = 'BASE';
-  for (const value of ['inesistente', 'Stesso nome']) {
-    input.value = value;
-    await page.saveRecord({ preventDefault() {} });
-    assert.equal(h.store.getState().seasons[year].records.length, 0);
-    assert.equal(input.validity.customError, true);
-  }
-  input.value = '001 · Stesso nome — Autore';
-  input.dispatchEvent(new h.window.Event('input'));
-  assert.equal(input.validity.customError, false);
-  await page.saveRecord({ preventDefault() {} });
-  assert.equal(h.store.getState().seasons[year].records[0].branoId, '001');
+  await page.googleSheetsRefreshPromise;
+  const previous = copy(h.store.getState());
+  page.previewExternalCsv('brano_id,titolo,corso,livello,settimana,anno_accademico\n001,Alpha,Salsa,BASE,38,2026/2027', 'CSV locale');
+  assert.equal(h.window.courseArchives.read().external, null);
+  h.window.document.querySelector('#archive-preview button').click();
+  await tick();
+  assert.equal(h.window.courseArchives.read().external.records[0].branoId, '001');
+  assert.deepEqual(copy(h.store.getState()), previous);
+  assert.match(h.window.document.getElementById('archive-result').textContent, /Copia locale acquisita/);
 });
 
-test('season list defaults to descending weeks and every sort button toggles ascending then descending', async (t) => {
+test('failed Google and local reads retain the previous external archive', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const page = h.window.choreoCoursePage;
+  await page.googleSheetsRefreshPromise;
+  const archives = h.window.courseArchives;
+  archives.persistExternal(archives.validateCsv('brano_id,titolo,corso,livello,settimana,anno_accademico\n001,Alpha,Salsa,BASE,38,2026/2027'));
+  const previous = archives.read().external;
+  archives.readGoogleSheets = async () => { throw new Error('Google non disponibile'); };
+  page.readGoogleSheetFile = async () => { throw new Error('CSV locale non disponibile'); };
+  await page.refreshGoogleSheets();
+  assert.deepEqual(copy(archives.read().external), copy(previous));
+  assert.match(h.window.document.getElementById('archive-result').textContent, /copia esterna precedente è rimasta disponibile/);
+});
+
+test('Google acquisition updates the external archive and offline refresh loads the saved local CSV', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const page = h.window.choreoCoursePage;
+  await page.googleSheetsRefreshPromise;
+  const archives = h.window.courseArchives;
+  const csv = (id) => `brano_id,titolo,corso,livello,settimana,anno_accademico\n${id},Alpha,Salsa,BASE,38,2026/2027`;
+  archives.readGoogleSheets = async () => [{ key: 'registrazioni', label: 'Registrazioni', csv: csv('001') }];
+  page.saveGoogleSheetFiles = async () => ({ files: ['registrazioni.csv'], directory: 'VSC_PROGRAMMA' });
+  const result = await page.refreshGoogleSheets();
+  assert.equal(result.snapshot.records[0].branoId, '001');
+  assert.equal(archives.read().googleSheetsSync.fileArchiveAvailable, true);
+
+  archives.readGoogleSheets = async () => { throw new Error('Google non disponibile'); };
+  page.readGoogleSheetFile = async () => ({ content: csv('002'), modifiedAt: '2026-12-27T10:00:00Z' });
+  await page.refreshGoogleSheets();
+  assert.equal(archives.read().external.records[0].branoId, '002');
+  assert.equal(archives.read().history.at(-1).external.records[0].branoId, '001');
+  assert.match(h.window.document.getElementById('archive-result').textContent, /Caricata la copia locale/);
+});
+
+test('external export reports native save success and errors in the archive status', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const page = h.window.choreoCoursePage;
+  await page.googleSheetsRefreshPromise;
+  const archives = h.window.courseArchives;
+  archives.persistExternal(archives.validateCsv('brano_id,titolo,corso,livello,settimana,anno_accademico\n001,Alpha,Salsa,BASE,38,2026/2027'));
+  let saved;
+  h.window.electronAPI = { courseProgramFiles: {
+    saveCsv: async (value) => { saved = value; return { ok: true, filePath: 'programma.csv' }; }
+  } };
+  await page.exportSeason();
+  assert.match(saved.content, /,001,Alpha,/);
+  assert.match(h.window.document.getElementById('archive-result').textContent, /CSV salvato: programma.csv/);
+  h.window.electronAPI.courseProgramFiles.saveCsv = async () => ({ ok: false, error: 'Disco non disponibile' });
+  await page.exportSeason();
+  assert.match(h.window.document.getElementById('archive-result').textContent, /Disco non disponibile/);
+  assert.equal(h.window.document.getElementById('archive-result').classList.contains('is-error'), true);
+});
+
+test('external records default to descending weeks and sort in both directions', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
   const page = h.window.choreoCoursePage;
@@ -658,7 +282,7 @@ test('season list defaults to descending weeks and every sort button toggles asc
     { id: '002', titolo: 'Beta' }
   ];
   const records = [record('001', 'BASE', 2), record('010', 'INTERMEDIO', 10), record('002', 'AVANZATO', 1)];
-  await h.store.saveSeason(season(records));
+  h.window.courseArchives.persistExternal({ valid: records, rejected: [], ambiguous: [], total: records.length });
   page.render(year);
   const body = document.getElementById('course-records-body');
   const visibleIds = () => Array.from(body.children, (row) => row.children[2].textContent);
@@ -680,8 +304,8 @@ test('season list defaults to descending weeks and every sort button toggles asc
     assert.equal(button.getAttribute('aria-pressed'), 'true');
     page.render();
     assert.deepEqual(visibleIds(), descending, `${field} order survives refresh`);
-    assert.match(document.getElementById('course-record-count').textContent, /3 coreografie registrate/);
-    assert.equal(JSON.stringify(h.store.getState().seasons[year].records), JSON.stringify(records));
+    assert.match(document.getElementById('course-record-count').textContent, /3 record/);
+    assert.equal(JSON.stringify(h.window.courseArchives.read().external.records), JSON.stringify(records));
   }
   let exported;
   page.download = (_name, text) => { exported = text; };
@@ -689,16 +313,9 @@ test('season list defaults to descending weeks and every sort button toggles asc
   assert.match(exported, /,001/);
   assert.match(exported, /,002/);
   assert.match(exported, /,010/);
-  await h.store.saveSeason({ id: '2025-2026', label: '2025/2026', records });
-  const select = document.getElementById('course-season-select');
-  select.value = '2025-2026';
-  select.dispatchEvent(new h.window.Event('change'));
-  assert.deepEqual(visibleIds(), ['010', '001', '002']);
-  assert.equal(document.getElementById('btn-sort-course-week').getAttribute('aria-pressed'), 'true');
-  assert.equal(document.getElementById('btn-sort-course-title').getAttribute('aria-pressed'), 'false');
 });
 
-test('external course program resolves the first duplicate title and omits non-choreography activities', async (t) => {
+test('external course program leaves duplicate titles unresolved and omits non-choreography activities', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
   const page = h.window.choreoCoursePage;
@@ -721,9 +338,9 @@ test('external course program resolves the first duplicate title and omits non-c
 
   const rows = Array.from(document.querySelectorAll('#course-records-body tr'));
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].children[2].textContent, '020');
+  assert.equal(rows[0].children[2].textContent, 'ID mancante');
   assert.match(document.getElementById('course-record-count').textContent, /1 record/);
-  assert.doesNotMatch(document.getElementById('course-records-body').textContent, /Ripasso|Nessuna coreografia inserita|ID mancante/);
+  assert.doesNotMatch(document.getElementById('course-records-body').textContent, /Ripasso|Nessuna coreografia inserita/);
 });
 
 test('season view combines level and inclusive week filters without limiting CSV export', async (t) => {
@@ -732,7 +349,7 @@ test('season view combines level and inclusive week filters without limiting CSV
   const page = h.window.choreoCoursePage;
   const document = h.window.document;
   const records = [record('001', 'BASE', 1), record('002', 'BASE', 3), record('003', 'INTERMEDIO', 2), record('004', 'BASE', 52)];
-  await h.store.saveSeason(season(records));
+  h.window.courseArchives.persistExternal({ valid: records, rejected: [], ambiguous: [], total: records.length });
   page.render(year);
   const level = document.getElementById('course-records-level-filter');
   const week = document.getElementById('course-records-week-filter');
@@ -744,34 +361,11 @@ test('season view combines level and inclusive week filters without limiting CSV
   week.value = '3';
   week.dispatchEvent(new h.window.Event('change'));
   assert.deepEqual(visibleIds(), ['002', '001']);
-  assert.match(document.getElementById('course-record-count').textContent, /2 mostrate/);
+  assert.match(document.getElementById('course-record-count').textContent, /4 record/);
   let exported = '';
   page.download = (_name, text) => { exported = text; };
   page.exportSeason();
   for (const id of ['001', '002', '003', '004']) assert.match(exported, new RegExp(`,${id}`));
-  await h.store.saveSeason({ id: '2025-2026', label: '2025/2026', records: [record('003', 'INTERMEDIO', 10)] });
-  const select = document.getElementById('course-season-select');
-  select.value = '2025-2026';
-  select.dispatchEvent(new h.window.Event('change'));
-  assert.equal(level.value, '');
-  assert.equal(week.value, '53');
-  assert.deepEqual(visibleIds(), ['003']);
-});
-
-test('switching seasons cancels editing so a record cannot be moved accidentally', async (t) => {
-  const h = await harness(true);
-  t.after(() => h.dom.window.close());
-  await h.store.saveSeason(season([record('001')]));
-  await h.store.saveSeason({ id: '2025-2026', label: '2025/2026', records: [] });
-  const page = h.window.choreoCoursePage;
-  page.render(year);
-  h.window.document.querySelector('[data-action="edit"]').click();
-  assert.equal(page.editingRecordId, 'lesson-001');
-  const select = h.window.document.getElementById('course-season-select');
-  select.value = '2025-2026';
-  select.dispatchEvent(new h.window.Event('change'));
-  assert.equal(page.editingRecordId, '');
-  assert.equal(h.window.document.getElementById('course-record-song').value, '');
 });
 
 test('Bordero combines curriculum level/week with existing filters and resets when season changes', async (t) => {

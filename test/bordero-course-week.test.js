@@ -49,6 +49,15 @@ async function harness(t) {
     read('Bordero/js/title-visibility-utils.js'), read('Bordero/js/video-only-brani.js'), read('Bordero/js/course-archives.js'),
     read('Bordero/pages/bordero.js')
   ].join('\n'));
+  const setArchive = (value) => {
+    const records = Object.values(value.seasons).flatMap((season) =>
+      season.records.map((record) => ({ ...record, course: 'Salsa', season: season.label }))
+    );
+    window.localStorage.setItem(window.courseArchives.STORAGE_KEY, JSON.stringify({
+      external: { records }, history: [], operations: []
+    }));
+  };
+  setArchive(state);
   window.BorderoTableManager.prototype.init = () => {};
   const manager = new window.BorderoTableManager();
   manager.allBrani = copy(catalog);
@@ -62,6 +71,7 @@ async function harness(t) {
   const column = () => window.document.querySelector('th[data-col="course_week"]');
   return { window, manager, visibleIds, column, setState: (value) => {
     state = copy(value);
+    setArchive(state);
     window.dispatchEvent(new window.CustomEvent('bordero:choreo-program-updated'));
   } };
 }

@@ -22,12 +22,8 @@
 
     async init() {
       this.bindEvents();
-      this.initializeFileDirectory();
       this.populateLevels();
       this.populateRecordsFilters();
-      this.setSuggestedYear();
-      this.initializeCalendar();
-      this.setStatus('course-record-status', 'Caricamento catalogo e programmi…');
       try {
         await dataLoader.initialize(false);
         await this.refreshCatalog();
@@ -35,11 +31,9 @@
         if (cloud?.hasFreshCloudState && Array.isArray(cloud.latestCloudState?.catalogBrani)) {
           this.setCatalog(cloud.latestCloudState.catalogBrani);
         }
-        await this.store.load({ force: true });
         this.state = this.store.getState();
         this.populateSongOptions();
         this.render();
-        this.store.startPolling();
         // La lettura Google parte in background: non ritarda l'apertura della pagina.
         this.refreshGoogleSheets({ automatic: true });
         if (this.isLocalFileHost()) {
@@ -50,9 +44,8 @@
           this.state = this.store.getState();
           this.render();
         });
-        this.setStatus('course-record-status', `${this.brani.length} brani disponibili nel catalogo Borderò.`);
       } catch (error) {
-        this.setStatus('course-record-status', `Errore di caricamento: ${error.message}`, true);
+        this.setArchiveMessage(`Errore di caricamento: ${error.message}`, true);
       }
     }
 
@@ -75,23 +68,6 @@
         }
       });
       window.addEventListener('focus', () => this.checkGoogleCatalogSync());
-      document.getElementById('create-season-form').addEventListener('submit', (event) => this.createSeason(event));
-      document.getElementById('course-season-select').addEventListener('change', () => {
-        this.resetRecordForm();
-        this.renderSelectedSeason();
-      });
-      document.getElementById('btn-activate-season').addEventListener('click', () => this.activateSeason());
-      document.getElementById('course-record-form').addEventListener('submit', (event) => this.saveRecord(event));
-      const songInput = document.getElementById('course-record-song');
-      songInput.addEventListener('input', () => songInput.setCustomValidity(''));
-      songInput.addEventListener('change', () => {
-        const id = this.selectedSongId();
-        if (id) this.setSongSelection(id);
-      });
-      document.getElementById('btn-cancel-course-edit').addEventListener('click', () => this.resetRecordForm());
-      document.getElementById('course-records-body').addEventListener('click', (event) => this.handleRecordAction(event));
-      document.getElementById('btn-import-course-csv').addEventListener('click', () => this.importCsv());
-      document.getElementById('btn-download-course-template').addEventListener('click', () => this.downloadTemplate());
       document.getElementById('btn-export-course-csv').addEventListener('click', () => this.exportSeason());
       for (const id of ['course-records-level-filter', 'course-records-week-filter']) {
         document.getElementById(id).addEventListener('change', () => {
@@ -103,21 +79,7 @@
           this.renderSelectedSeason();
         });
       }
-      document.getElementById('btn-sync-course-program').addEventListener('click', () => this.syncAll());
       this.bindArchiveControls();
-      document.getElementById('btn-pick-course-csv').addEventListener('click', () => this.pickCsv());
-      document.getElementById('course-csv-file').addEventListener('change', (event) => {
-        this.selectedCsv = null;
-        document.getElementById('course-selected-csv').textContent = event.target.files[0]?.name || 'Nessun file selezionato';
-      });
-      document.getElementById('btn-choose-course-file').addEventListener('click', () => this.chooseFolderCsv());
-      document.getElementById('btn-browse-other-course-file').addEventListener('click', () => {
-        document.getElementById('course-file-picker-panel').hidden = true;
-        document.getElementById('course-csv-file').click();
-      });
-      document.getElementById('btn-close-course-file-picker').addEventListener('click', () => {
-        document.getElementById('course-file-picker-panel').hidden = true;
-      });
       document.querySelectorAll('[data-record-sort]').forEach((button) => {
         button.addEventListener('click', () => {
           const field = button.dataset.recordSort;
@@ -131,13 +93,6 @@
     bindArchiveControls() {
       const archives = window.courseArchives;
       if (!archives) return;
-      const select = document.getElementById('course-archive-select');
-      select.value = archives.getActive();
-      select.addEventListener('change', () => {
-        archives.setActive(select.value);
-        this.renderArchiveMetadata();
-        this.renderSelectedSeason();
-      });
       document.getElementById('btn-pick-external-csv').addEventListener('click', () => document.getElementById('external-csv-file').click());
       document.getElementById('external-csv-file').addEventListener('change', async (event) => {
         const file = event.target.files?.[0];
@@ -154,15 +109,8 @@
       document.getElementById('btn-read-external').addEventListener('click', async (event) => {
         await this.refreshGoogleSheets({ automatic: false });
       });
-      document.getElementById('btn-compare-archives').addEventListener('click', () => this.compareArchives());
-      document.getElementById('btn-build-unified').addEventListener('click', () => this.buildUnifiedArchive());
       document.getElementById('btn-restore-archive').addEventListener('click', () => this.restoreArchiveVersion());
-      document.getElementById('btn-restore-manual-backup').addEventListener('click', () => this.restoreManualBackup());
-      document.querySelectorAll('[data-archive-filter-field]').forEach((input) => input.addEventListener('input', () => {
-        if (this.archiveComparisonRows) this.renderArchiveComparison(this.archiveComparisonRows);
-      }));
       window.addEventListener('bordero:course-archive-updated', () => {
-        select.value = window.courseArchives.getActive();
         this.renderArchiveMetadata();
         this.renderSelectedSeason();
       });
@@ -283,20 +231,7 @@
           try { fileArchive = await this.saveGoogleSheetFiles(sheets, syncedAt); }
           catch (error) { fileArchiveError = error.message; }
 
-          const activeBeforeRefresh = archives.getActive();
-          const hadExternal = Boolean(archives.read().external);
-          const activate = !automatic || (!hadExternal && archives.getActive() === 'manual');
-          const snapshot = archives.persistExternal({ ...preview, origin }, { activate });
-          let unifiedNote = '';
-          if (automatic && activeBeforeRefresh === 'unified') {
-            const merged = archives.merge(archives.manualRecords(this.store.getState()), snapshot.records);
-            if (merged.ok) {
-              archives.persistUnified(merged.records, merged.picks);
-              unifiedNote = ' Archivio A+B aggiornato automaticamente.';
-            } else {
-              unifiedNote = ` Archivio A+B invariato: ${merged.conflicts.length} conflitti richiedono una risoluzione nella sezione archivi.`;
-            }
-          }
+          const snapshot = archives.persistExternal({ ...preview, origin }, { activate: true });
           archives.persistGoogleSheetsSync({
             syncedAt, sheets: sheets.length, files: fileArchive?.files || [],
             directory: fileArchive?.directory || '', fileArchiveAvailable: Boolean(fileArchive), fileArchiveError
@@ -307,7 +242,7 @@
           const archiveNote = fileArchive
             ? `${fileArchive.files.length} CSV salvati in ${fileArchive.directory}.`
             : `Avviso: ${fileArchiveError}`;
-          this.setArchiveMessage(`Aggiornati ${sheets.length} fogli Google. Archivio esterno aggiornato: ${snapshot.records.length} registrazioni valide, ${preview.delta.added.length} nuove, ${preview.delta.changed.length} modificate, ${preview.delta.removed.length} rimosse.${unifiedNote} ${archiveNote} La versione precedente è recuperabile.`);
+          this.setArchiveMessage(`Aggiornati ${sheets.length} fogli Google. Archivio VSC_REGISTRO aggiornato: ${snapshot.records.length} registrazioni valide, ${preview.delta.added.length} nuove, ${preview.delta.changed.length} modificate, ${preview.delta.removed.length} rimosse. ${archiveNote} La versione precedente è recuperabile.`);
           return { sheets, snapshot, fileArchive };
         };
 
@@ -324,9 +259,8 @@
           const local = await this.readGoogleSheetFile('google-sheet-registrazioni-latest.csv');
           const preview = this.prepareExternalPreview(local.content, 'CSV locale · ultimo foglio Registrazioni acquisito');
           if (!preview.valid.length) throw new Error('Il CSV locale non contiene registrazioni valide.');
-          const activate = !archives.read().external && archives.getActive() === 'manual';
           const snapshot = archives.persistExternal({ ...preview, origin: 'CSV locale · ultimo foglio Registrazioni acquisito' }, {
-            activate, acquiredAt: local.modifiedAt || ''
+            activate: true, acquiredAt: local.modifiedAt || ''
           });
           this.renderArchiveMetadata();
           this.renderSelectedSeason();
@@ -350,15 +284,12 @@
 
     renderArchiveMetadata() {
       const data = window.courseArchives.read();
-      const active = window.courseArchives.getActive();
       const external = data.external;
-      const unified = data.unified;
       const googleSync = data.googleSheetsSync;
-      document.getElementById('archive-status').textContent = `Attivo: ${{ manual: 'Manuale', external: 'Esterno', unified: 'A+B' }[active] || 'Manuale'} · ${{ manual: this.store.getState().seasons[this.store.getState().activeSeason]?.records?.length || 0, external: external?.records?.length || 0, unified: unified?.records?.length || 0 }[active] || 0} record`;
+      document.getElementById('archive-status').textContent = `VSC_REGISTRO · ${external?.records?.length || 0} record`;
       document.getElementById('archive-metadata').textContent = [
-        `Esterno: ${external ? `${external.records.length} record · acquisito ${new Date(external.acquiredAt).toLocaleString('it-IT')} · ${external.origin}` : 'nessuna copia locale acquisita'}`,
-        `A+B: ${unified ? `${unified.records.length} record · salvato ${new Date(unified.acquiredAt).toLocaleString('it-IT')}` : 'non creato'}`,
-        `Recupero disponibile: ${(data.history || []).length} versioni esterno/A+B e ${(data.manualBackups || []).length} backup manuali.`,
+        `Archivio ufficiale: ${external ? `${external.records.length} record · acquisito ${new Date(external.acquiredAt).toLocaleString('it-IT')} · ${external.origin}` : 'nessuna copia locale acquisita'}`,
+        `Recupero disponibile: ${(data.history || []).length} versioni dell’archivio VSC_REGISTRO.`,
         googleSync ? `Fogli Google aggiornati ${new Date(googleSync.syncedAt).toLocaleString('it-IT')} · ${googleSync.sheets} fogli${googleSync.fileArchiveAvailable ? ` · CSV in ${googleSync.directory || 'cartella google-sheets'}` : ` · archivio CSV non disponibile${googleSync.fileArchiveError ? `: ${googleSync.fileArchiveError}` : ''}`}.` : 'Aggiornamento CSV Google non ancora eseguito.',
         `Ultima operazione: ${data.operations?.length ? `${data.operations.at(-1).action} · ${new Date(data.operations.at(-1).at).toLocaleString('it-IT')}` : 'nessuna'}.`
       ].join(' ');
@@ -368,23 +299,11 @@
       (data.history || []).slice().reverse().forEach((item, offset) => {
         const originalIndex = data.history.length - 1 - offset;
         const stamp = item.savedAt ? new Date(item.savedAt).toLocaleString('it-IT') : 'data non disponibile';
-        historySelect.add(new Option(`${stamp} · esterno ${item.external?.records?.length || 0} · A+B ${item.unified?.records?.length || 0}`, String(originalIndex)));
+        historySelect.add(new Option(`${stamp} · VSC_REGISTRO ${item.external?.records?.length || 0}`, String(originalIndex)));
       });
       historySelect.value = [...historySelect.options].some((option) => option.value === previous) ? previous : '';
       document.getElementById('btn-restore-archive').disabled = !historySelect.value;
       historySelect.onchange = () => { document.getElementById('btn-restore-archive').disabled = !historySelect.value; };
-      const manualSelect = document.getElementById('manual-backup-select');
-      const previousManual = manualSelect.value;
-      manualSelect.replaceChildren(new Option(data.manualBackups?.length ? 'Seleziona backup' : 'Nessun backup', ''));
-      (data.manualBackups || []).slice().reverse().forEach((backup, offset) => {
-        const originalIndex = data.manualBackups.length - 1 - offset;
-        manualSelect.add(new Option(`${backup.season?.label || backup.season?.id || 'Stagione'} · ${new Date(backup.savedAt).toLocaleString('it-IT')} · ${backup.season?.records?.length || 0} record`, String(originalIndex)));
-      });
-      manualSelect.value = [...manualSelect.options].some((option) => option.value === previousManual) ? previousManual : '';
-      document.getElementById('btn-restore-manual-backup').disabled = !manualSelect.value;
-      manualSelect.onchange = () => { document.getElementById('btn-restore-manual-backup').disabled = !manualSelect.value; };
-      document.getElementById('btn-compare-archives').disabled = !external;
-      document.getElementById('btn-build-unified').disabled = !external;
     }
 
     prepareExternalPreview(csv, origin) {
@@ -418,7 +337,8 @@
     }
 
     previewExternalCsv(csv, origin) {
-      document.getElementById('archive-compare-filters').hidden = true;
+      const compareFilters = document.getElementById('archive-compare-filters');
+      if (compareFilters) compareFilters.hidden = true;
       const preview = this.prepareExternalPreview(csv, origin);
       this.externalImportPreview = preview;
       const lines = [`Anteprima ${origin}: ${preview.valid.length} validi, ${preview.rejected.length} scartati/duplicati, ${preview.ambiguous.length} corrispondenze dubbie.`, `Rispetto alla copia precedente: ${preview.delta.added.length} aggiunti, ${preview.delta.removed.length} non più presenti nella fonte, ${preview.delta.changed.length} modificati.`];
@@ -468,138 +388,16 @@
       }
     }
 
-    compareArchives() {
-      const manual = window.courseArchives.manualRecords(this.store.getState());
-      const external = window.courseArchives.read().external?.records || [];
-      this.archiveComparisonSnapshots = { manual: JSON.stringify(manual), external: JSON.stringify(external) };
-      this.archiveComparisonRows = window.courseArchives.compare(manual, external);
-      this.archiveComparisonResolutions ||= window.courseArchives.read().unified?.picks || {};
-      this.renderArchiveComparison(this.archiveComparisonRows);
-    }
-
-    renderArchiveComparison(rows) {
-      document.getElementById('archive-compare-filters').hidden = false;
-      const counts = rows.reduce((out, row) => { out[row.status] = (out[row.status] || 0) + 1; return out; }, {});
-      const labels = { same: 'Coincidenti', 'manual-only': 'Solo manuale', 'external-only': 'Solo esterno', different: 'Differenze da risolvere', duplicate: 'Duplicati da risolvere', ambiguous: 'Corrispondenza dubbia' };
-      const filters = Object.fromEntries([...document.querySelectorAll('[data-archive-filter-field]')].map((input) => [input.dataset.archiveFilterField, input.value.trim().toLocaleLowerCase('it')]));
-      const filtered = rows.filter((row) => Object.entries(filters).every(([field, value]) => !value || [...row.manual, ...row.external].some((record) => String(record[field] ?? '').toLocaleLowerCase('it').includes(value))));
-      const fieldLabels = { branoId: 'ID coreografia', title: 'Coreografia', course: 'Corso / sede', courseId: 'ID corso', level: 'Livello corso', week: 'Settimana', season: 'Periodo', instructor: 'Insegnante', date: 'Data lezione', registeredAt: 'Data registrazione', activity: 'Tipo attività', choreoLevel: 'Livello coreografia' };
-      const conflictStatus = (row) => ['different', 'duplicate', 'ambiguous'].includes(row.status);
-      const fieldControls = (row) => {
-        if (row.manual.length !== 1 || row.external.length !== 1 || !row.differences?.length) return '';
-        const resolution = this.archiveComparisonResolutions?.[row.key] || {};
-        return `<details class="archive-field-resolution"><summary>Scelta per campo (${row.differences.length})</summary>${row.differences.map((field) => {
-          const choice = resolution.fields?.[field] || '';
-          const manualValue = row.manual[0][field] ?? '';
-          const externalValue = row.external[0][field] ?? '';
-          return `<div class="archive-field-choice"><strong>${fieldLabels[field] || this.escapeText(field)}</strong><span>Manuale: ${this.escapeText(manualValue || '∅ (vuoto)')}</span><span>Esterno: ${this.escapeText(externalValue || '∅ (vuoto)')}</span><label>Valore da usare<select data-archive-field-choice="${row.key}" data-field="${field}" class="select-input"><option value="">Scegli</option><option value="manual"${choice === 'manual' ? ' selected' : ''}>Manuale</option><option value="external"${choice === 'external' ? ' selected' : ''}>Esterno</option><option value="custom"${choice === 'custom' ? ' selected' : ''}>Valore corretto</option></select></label><input class="input-text" aria-label="Valore corretto per ${fieldLabels[field] || field}" data-archive-custom="${row.key}" data-field="${field}" type="${field === 'week' ? 'number' : 'text'}"${field === 'week' ? ' min="1" max="53"' : ''} value="${this.escape(resolution.custom?.[field] ?? '')}" /></div>`;
-        }).join('')}</details>`;
-      };
-      const choiceControls = (row) => {
-        if (!conflictStatus(row)) return '—';
-        const mode = this.archiveComparisonResolutions?.[row.key]?.mode || '';
-        const canPickFields = row.manual.length === 1 && row.external.length === 1 && row.differences?.length;
-        return `<label>Risoluzione<select data-archive-resolution="${row.key}" class="select-input"><option value="">Da risolvere</option>${row.manual.length ? `<option value="manual"${mode === 'manual' ? ' selected' : ''}>Usa record manuale</option>` : ''}${row.external.length ? `<option value="external"${mode === 'external' ? ' selected' : ''}>Usa record esterno</option>` : ''}${row.manual.length && row.external.length ? `<option value="both"${mode === 'both' ? ' selected' : ''}>Mantieni entrambi</option>` : ''}${canPickFields ? `<option value="fields"${mode === 'fields' ? ' selected' : ''}>Scegli per campo</option>` : ''}</select></label>${fieldControls(row)}`;
-      };
-      const desc = (records) => records.length ? records.map((v) => `${v.title || 'Titolo mancante'} · ID ${v.branoId || 'assente'} · ${v.course || 'corso mancante'} · ID corso ${v.courseId || 'assente'} · ${v.level || 'livello mancante'} · ${v.season || 'periodo mancante'} · settimana ${v.week ?? '?'} · ${v.instructor || 'insegnante non specificato'}`).join('\n') : '—';
-      const table = `<table class="course-records-table"><thead><tr><th>Esito / differenze</th><th>Manuale</th><th>Esterno</th><th>Corso · livello · periodo · settimana</th><th>Risoluzione</th></tr></thead><tbody>${filtered.map((row) => {
-        const r = row.manual[0] || row.external[0];
-        const context = `${r?.course || 'corso non specificato'} · ${r?.level || 'livello non specificato'} · ${r?.season || (r?.periodYear ? `anno ${r.periodYear}` : 'periodo non specificato')} · settimana ${r?.week ?? '?'}`;
-        return `<tr><td>${labels[row.status]}${row.reason ? `<br>${this.escapeText(row.reason)}` : ''}${row.differences?.length ? `<br>Campi: ${this.escapeText(row.differences.map((field) => fieldLabels[field] || field).join(', '))}` : ''}</td><td>${this.escapeText(desc(row.manual)).replace(/\n/g, '<br>')}</td><td>${this.escapeText(desc(row.external)).replace(/\n/g, '<br>')}</td><td>${this.escapeText(context)}</td><td>${choiceControls(row)}</td></tr>`;
-      }).join('') || '<tr><td colspan="5">Nessun record corrisponde ai filtri.</td></tr>'}</tbody></table>`;
-      document.getElementById('archive-preview').innerHTML = table;
-      document.getElementById('archive-result').textContent = `Confronto: ${filtered.length}/${rows.length} righe mostrate. ${Object.entries(counts).map(([k, v]) => `${labels[k]} ${v}`).join(' · ') || 'nessun record'}. Risolvi le righe dubbie prima di creare A+B.`;
-    }
-
-    collectArchiveResolutions() {
-      const result = JSON.parse(JSON.stringify(this.archiveComparisonResolutions || {}));
-      document.querySelectorAll('[data-archive-resolution]').forEach((select) => {
-        const key = select.dataset.archiveResolution;
-        if (!select.value) { delete result[key]; return; }
-        result[key] = { ...(result[key] || {}), mode: select.value };
-        if (select.value !== 'fields') return;
-        result[key].fields ||= {}; result[key].custom ||= {};
-        document.querySelectorAll(`[data-archive-field-choice="${key}"]`).forEach((fieldSelect) => { if (fieldSelect.value) result[key].fields[fieldSelect.dataset.field] = fieldSelect.value; else delete result[key].fields[fieldSelect.dataset.field]; });
-        document.querySelectorAll(`[data-archive-custom="${key}"]`).forEach((input) => { if (result[key].fields[input.dataset.field] === 'custom') result[key].custom[input.dataset.field] = input.value; });
-      });
-      return result;
-    }
-
-    async buildUnifiedArchive() {
-      const manual = window.courseArchives.manualRecords(this.store.getState());
-      const external = window.courseArchives.read().external?.records || [];
-      const manualSnapshot = JSON.stringify(manual);
-      const externalSnapshot = JSON.stringify(external);
-      const unifiedSnapshot = JSON.stringify(window.courseArchives.read().unified || null);
-      const comparedManual = this.archiveComparisonSnapshots?.manual;
-      const comparedExternal = this.archiveComparisonSnapshots?.external;
-      if (comparedManual !== manualSnapshot || comparedExternal !== externalSnapshot) {
-        this.archiveComparisonResolutions = {};
-        this.compareArchives();
-        this.setArchiveMessage('Le fonti sono cambiate o non sono ancora state confrontate. Verifica la tabella aggiornata prima di creare A+B.', true);
-        return;
-      }
-      const resolutions = this.collectArchiveResolutions();
-      this.archiveComparisonResolutions = resolutions;
-      const previousUnified = window.courseArchives.read().unified;
-      const result = window.courseArchives.merge(manual, external, previousUnified, resolutions);
-      if (!result.ok) {
-        this.renderArchiveComparison(result.rows);
-        this.setArchiveMessage(`Fusione sospesa: ${result.conflicts.length} righe richiedono una risoluzione. Scegli il record, mantieni entrambi o seleziona i valori campo per campo.`, true); return;
-      }
-      document.getElementById('archive-compare-filters').hidden = true;
-      const table = `<table class="course-records-table"><thead><tr><th>ID</th><th>Coreografia</th><th>Corso</th><th>Livello</th><th>Settimana</th><th>Periodo</th><th>Provenienza e scelta</th></tr></thead><tbody>${result.records.slice(0, 100).map((r) => `<tr><td>${this.escapeText(r.branoId || 'ID non disponibile')}</td><td>${this.escapeText(r.title)}</td><td>${this.escapeText(r.course)}</td><td>${this.escapeText(r.level)}</td><td>${r.week}</td><td>${this.escapeText(r.season)}</td><td>${this.escapeText((r.provenance || []).join(' + '))}${result.picks && Object.keys(result.picks).length ? ' · scelta salvata' : ''}</td></tr>`).join('')}</tbody></table>${result.records.length > 100 ? '<p>Anteprima limitata ai primi 100 record.</p>' : ''}`;
-      const preview = document.getElementById('archive-preview'); preview.innerHTML = table;
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-primary'; button.textContent = `Conferma salvataggio (${result.records.length} record)`;
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        try {
-          if (window.courseArchives.read().unified && !await this.confirmArchiveChange(`Sostituire l’archivio A+B con l’unione di ${result.records.length} record? La versione precedente sarà conservata.`)) { button.disabled = false; return; }
-          const latestManual = window.courseArchives.manualRecords(this.store.getState());
-          const latestArchives = window.courseArchives.read();
-          const latestExternal = latestArchives.external?.records || [];
-          if (JSON.stringify(latestManual) !== manualSnapshot || JSON.stringify(latestExternal) !== externalSnapshot || JSON.stringify(latestArchives.unified || null) !== unifiedSnapshot) throw new Error('Un archivio è cambiato dopo l’anteprima. Aggiorna il confronto prima di salvare la fusione.');
-          window.courseArchives.persistUnified(result.records, result.picks);
-          window.courseArchives.setActive('unified');
-          document.getElementById('course-archive-select').value = 'unified';
-          this.renderArchiveMetadata(); this.renderSelectedSeason();
-          this.setArchiveMessage(`Archivio A+B salvato: ${result.records.length} record. Le fonti originali non sono state modificate.`);
-          button.remove();
-        } catch (error) { this.setArchiveMessage(error.message, true); button.disabled = false; }
-      });
-      preview.append(button);
-      this.setArchiveMessage(`Anteprima fusione pronta: ${result.records.length} record, nessun conflitto irrisolto. Verifica e conferma il salvataggio.`);
-    }
-
     async restoreArchiveVersion() {
       const select = document.getElementById('archive-history-select');
       if (!select.value) return;
       const snapshot = window.courseArchives.read().history[Number(select.value)];
-      const count = (snapshot?.external?.records?.length || 0) + (snapshot?.unified?.records?.length || 0);
-      if (!await this.confirmArchiveChange(`Recuperare la versione selezionata (${count} record esterni e/o unificati)? Lo stato corrente sarà conservato come nuova versione recuperabile.`)) return;
+      const count = snapshot?.external?.records?.length || 0;
+      if (!await this.confirmArchiveChange(`Recuperare la versione selezionata (${count} record VSC_REGISTRO)? Lo stato corrente sarà conservato come nuova versione recuperabile.`)) return;
       try {
         window.courseArchives.restoreHistory(select.value);
         this.renderArchiveMetadata(); this.renderSelectedSeason();
         this.setArchiveMessage('Versione precedente recuperata.');
-      } catch (error) { this.setArchiveMessage(error.message, true); }
-    }
-
-    async restoreManualBackup() {
-      const select = document.getElementById('manual-backup-select');
-      if (!select.value) return;
-      const backup = window.courseArchives.read().manualBackups?.[Number(select.value)];
-      if (!backup?.season) return this.setArchiveMessage('Backup manuale non disponibile.', true);
-      const seasonId = backup.season.id;
-      const expectedCurrent = this.store.getState().seasons[seasonId] || null;
-      if (!await this.confirmArchiveChange(`Ripristinare il programma manuale ${backup.season.label || seasonId} (${backup.season.records?.length || 0} record)? Lo stato corrente sarà conservato nel backup precedente.`)) return;
-      const latestCurrent = this.store.getState().seasons[seasonId] || null;
-      if (JSON.stringify(latestCurrent) !== JSON.stringify(expectedCurrent)) return this.setArchiveMessage('Il programma manuale è cambiato durante la conferma. Ripeti il confronto prima di recuperare.', true);
-      try {
-        const result = await this.store.saveSeason(backup.season);
-        this.state = this.store.getState();
-        this.render(seasonId);
-        this.reportSave(result.synced, result.error);
-        this.setArchiveMessage(result.synced ? 'Backup manuale ripristinato e sincronizzato.' : 'Backup manuale ripristinato nella copia locale; sincronizzazione cloud non riuscita.', !result.synced);
       } catch (error) { this.setArchiveMessage(error.message, true); }
     }
 
@@ -616,7 +414,7 @@
         button.classList.toggle('is-sorted', active);
         button.setAttribute('aria-pressed', String(active));
         button.title = `Ordina per ${labels[field].toLocaleLowerCase('it')} in ordine ${active && this.recordsSort.direction === 'asc' ? 'decrescente' : 'crescente'}`;
-        button.disabled = !this.currentSeason();
+        button.disabled = !(window.courseArchives?.read().external?.records?.length);
       });
       document.querySelectorAll('.course-records-table th').forEach((header, index) => {
         const field = ['week', 'level', 'id', 'title'][index];
@@ -916,6 +714,7 @@
 
     populateLevels() {
       const select = document.getElementById('course-record-level');
+      if (!select) return;
       const selected = select.value;
       select.replaceChildren(new Option('Seleziona livello', ''));
       this.levels.forEach((level) => select.add(new Option(this.formatLevel(level), level)));
@@ -929,7 +728,7 @@
     setCatalog(brani) {
       const selectedId = this.selectedSongId();
       const songInput = document.getElementById('course-record-song');
-      const draft = songInput.value;
+      const draft = songInput?.value || '';
       this.catalogRevision += 1;
       this.brani = typeof dataLoader.normalizeBraniList === 'function' ? dataLoader.normalizeBraniList(brani) : brani;
       this.levels = [...new Set(this.brani.map((song) => this.songLevel(song)).filter(Boolean))]
@@ -938,7 +737,7 @@
       this.populateLevels();
       this.populateRecordsFilters();
       this.populateSongOptions(selectedId);
-      if (!selectedId) songInput.value = draft;
+      if (!selectedId && songInput) songInput.value = draft;
       this.renderSelectedSeason();
     }
 
@@ -968,6 +767,7 @@
 
     populateSongOptions(selectedId = '') {
       const options = document.getElementById('course-song-options');
+      if (!options) return;
       options.replaceChildren();
       [...this.brani]
         .sort((a, b) => this.trackLabel(a).localeCompare(this.trackLabel(b), 'it'))
@@ -980,7 +780,8 @@
     }
 
     selectedSongId() {
-      const value = document.getElementById('course-record-song').value.trim();
+      const input = document.getElementById('course-record-song');
+      const value = input?.value?.trim() || '';
       if (!value) return '';
       const normalized = value.toLocaleLowerCase('it');
       // Una scelta completa mantiene l'ID anche quando più coreografie hanno lo stesso nome.
@@ -1007,7 +808,7 @@
     }
 
     currentSeasonId() {
-      return document.getElementById('course-season-select').value;
+      return document.getElementById('course-season-select')?.value || '';
     }
 
     currentSeason() {
@@ -1016,6 +817,10 @@
 
     render(selectedSeasonId) {
       const select = document.getElementById('course-season-select');
+      if (!select) {
+        this.renderSelectedSeason();
+        return;
+      }
       const oldValue = selectedSeasonId || select.value;
       const seasonIds = Object.keys(this.state.seasons || {}).sort((a, b) => b.localeCompare(a));
       select.replaceChildren(new Option(seasonIds.length ? 'Seleziona stagione' : 'Crea o importa un programma', ''));
@@ -1029,26 +834,19 @@
     }
 
     renderSelectedSeason() {
-      const activeArchive = window.courseArchives?.getActive() || 'manual';
+      const activeArchive = 'external';
       const season = this.currentSeason();
-      if (activeArchive !== 'manual') {
-        const archiveName = activeArchive === 'external' ? 'Esterno · copia locale' : 'Unificato A+B';
-        const snapshot = window.courseArchives.read()[activeArchive];
+      if (activeArchive === 'external') {
+        const archiveName = 'VSC_REGISTRO';
+        const snapshot = window.courseArchives.read().external;
         const records = snapshot?.records || [];
         this.updateRecordsSortButtons();
-        document.getElementById('course-season-status').textContent = archiveName;
-        document.getElementById('course-season-status').classList.remove('is-active');
-        document.getElementById('btn-activate-season').disabled = true;
-        document.getElementById('course-season-select').disabled = true;
-        document.getElementById('new-season-label').disabled = true;
-        document.querySelector('#create-season-form button[type="submit"]').disabled = true;
-        ['course-record-week', 'course-record-level', 'course-record-song', 'btn-save-course-record', 'btn-import-course-csv'].forEach((id) => { document.getElementById(id).disabled = true; });
-        document.getElementById('btn-export-course-csv').disabled = true;
         const levelFilter = document.getElementById('course-records-level-filter');
         const weekFilter = document.getElementById('course-records-week-filter');
-        levelFilter.value = this.recordsFilter.level;
-        weekFilter.value = String(this.recordsFilter.week);
-        levelFilter.disabled = weekFilter.disabled = false;
+        if (levelFilter) levelFilter.value = this.recordsFilter.level;
+        if (weekFilter) weekFilter.value = String(this.recordsFilter.week);
+        if (levelFilter) levelFilter.disabled = false;
+        if (weekFilter) weekFilter.disabled = false;
         const programRecords = records.filter((record) => !this.isNonChoreographyActivity(record));
         const rows = this.sortSeasonRecords(programRecords.filter((record) =>
           (!this.recordsFilter.level || record.level === this.recordsFilter.level)
@@ -1060,62 +858,10 @@
           <td>${this.escape(record.branoId || this.resolveCatalogSong(record)?.id || 'ID mancante')}</td>
           <td>${this.escape(record.title || record.trackTitle || 'Titolo non specificato')}</td>
           <td>${this.escape(record.instructor || '—')}</td>
-          <td>Origine: ${this.escape(record.source || (activeArchive === 'external' ? 'external' : 'manual'))}</td>
+          <td>Origine: VSC_REGISTRO</td>
         </tr>`).join('') : '<tr><td colspan="6">Archivio vuoto o nessun record corrispondente ai filtri.</td></tr>';
         return;
       }
-      document.getElementById('course-season-select').disabled = false;
-      document.getElementById('new-season-label').disabled = false;
-      document.querySelector('#create-season-form button[type="submit"]').disabled = false;
-      ['course-record-week', 'course-record-level', 'course-record-song', 'btn-save-course-record', 'btn-import-course-csv'].forEach((id) => { document.getElementById(id).disabled = !season; });
-      const seasonId = season?.id || '';
-      if (this.recordsSeasonId !== seasonId) {
-        this.recordsSeasonId = seasonId;
-        this.recordsSort = { field: 'week', direction: 'desc' };
-        this.recordsFilter = { level: '', week: 53 };
-      }
-      this.updateRecordsSortButtons();
-      const status = document.getElementById('course-season-status');
-      status.textContent = !season ? 'Nessun programma selezionato' : season.id === this.state.activeSeason ? 'STAGIONE ATTIVA' : 'Archivio';
-      status.classList.toggle('is-active', Boolean(season && season.id === this.state.activeSeason));
-      document.getElementById('btn-activate-season').disabled = !season || season.id === this.state.activeSeason;
-      const formDisabled = !season;
-      ['course-record-week', 'course-record-level', 'course-record-song', 'btn-save-course-record'].forEach((id) => {
-        document.getElementById(id).disabled = formDisabled;
-      });
-      document.getElementById('btn-export-course-csv').disabled = !season;
-      document.getElementById('btn-import-course-csv').disabled = false;
-
-      const records = season && Array.isArray(season.records) ? season.records : [];
-      const levelFilter = document.getElementById('course-records-level-filter');
-      const weekFilter = document.getElementById('course-records-week-filter');
-      levelFilter.value = this.recordsFilter.level;
-      weekFilter.value = String(this.recordsFilter.week);
-      levelFilter.disabled = weekFilter.disabled = !season;
-      const rows = this.sortSeasonRecords(records.filter((record) =>
-        (!this.recordsFilter.level || record.level === this.recordsFilter.level)
-        && Number(record.week) <= this.recordsFilter.week));
-      document.getElementById('course-record-count').textContent = season
-        ? `${season.label} · ${records.length} coreografie registrate${rows.length !== records.length ? ` · ${rows.length} mostrate` : ''}`
-        : 'Seleziona o crea un anno accademico.';
-      const body = document.getElementById('course-records-body');
-      if (!rows.length) {
-        body.innerHTML = `<tr><td colspan="6">${season ? records.length ? 'Nessuna coreografia per il livello e la settimana selezionati.' : 'Nessuna coreografia inserita per questa stagione.' : 'Crea o importa una stagione per iniziare.'}</td></tr>`;
-        return;
-      }
-      body.innerHTML = rows.map((record) => {
-        const song = this.findSong(record.branoId);
-        const title = song ? this.trackTitle(song) : record.trackTitle || `Brano ${record.branoId}`;
-        const author = song?.autore || record.author || '—';
-        return `<tr>
-          <td><span class="course-week-pill">SETT. ${Number(record.week)}</span></td>
-          <td>${this.escape(this.formatLevel(record.level))}</td>
-          <td>${this.escape(record.branoId)}</td>
-          <td>${this.escape(title)}</td>
-          <td>${this.escape(author)}</td>
-          <td class="course-row-actions"><button type="button" class="btn btn-small btn-secondary" data-action="edit" data-record-id="${this.escape(record.id)}">Modifica</button><button type="button" class="btn btn-small course-delete-btn" data-action="delete" data-record-id="${this.escape(record.id)}">Rimuovi</button></td>
-        </tr>`;
-      }).join('');
     }
 
     async createSeason(event) {
@@ -1164,7 +910,7 @@
       try { return await this.saveRecordInternal(event); }
       finally {
         this.savingCourseRecord = false;
-        submit.disabled = !this.currentSeason() || (window.courseArchives?.getActive() || 'manual') !== 'manual';
+        submit.disabled = true;
       }
     }
 
@@ -1353,12 +1099,15 @@
     }
 
     exportSeason() {
-      const season = this.currentSeason();
-      if (!season) return;
-      const records = [...season.records].sort((a, b) => Number(a.week) - Number(b.week) || a.level.localeCompare(b.level, 'it'));
-      const lines = ['anno_accademico,livello,settimana,brano_id'];
-      records.forEach((record) => lines.push([season.label, record.level, record.week, record.branoId].map((value) => this.csv(value)).join(',')));
-      return this.download(`programma-coreografie-${season.id}.csv`, `\uFEFF${lines.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
+      const records = [...(window.courseArchives?.read().external?.records || [])]
+        .sort((a, b) => Number(a.week) - Number(b.week) || String(a.level).localeCompare(String(b.level), 'it'));
+      if (!records.length) return this.setArchiveMessage('Nessun dato VSC_REGISTRO disponibile da esportare.', true);
+      const lines = ['record_id,brano_id,coreografia,corso,livello,settimana,anno_accademico,insegnante'];
+      records.forEach((record) => lines.push([
+        record.sourceId || record.id, record.branoId, record.title, record.course, record.level,
+        record.week, record.season, record.instructor
+      ].map((value) => this.csv(value)).join(',')));
+      return this.download('programma-corsi-vsc-registro.csv', `\uFEFF${lines.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
     }
 
     async syncAll() {
@@ -1381,7 +1130,7 @@
         if (native) {
           const result = await native.saveCsv({ name, content });
           if (!result.ok) throw new Error(result.error);
-          if (!result.canceled) this.setStatus('course-import-status', `CSV salvato: ${result.filePath}`);
+          if (!result.canceled) this.setArchiveMessage(`CSV salvato: ${result.filePath}`);
           return;
         }
         if (this.isLocalFileHost()) {
@@ -1394,11 +1143,11 @@
             if (!window.confirm(`Il file ${name} esiste già nella cartella programma. Sostituirlo?`)) return;
             result = await save(true);
           }
-          this.setStatus('course-import-status', `CSV salvato: ${result.filePath}`);
+          this.setArchiveMessage(`CSV salvato: ${result.filePath}`);
           return;
         }
       } catch (error) {
-        this.setStatus('course-import-status', error.message, true);
+        this.setArchiveMessage(error.message, true);
         return;
       }
       const link = document.createElement('a');
