@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const archives = require('../Bordero/js/course-archives');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
 
 const csv = [
   'record_id,brano_id,titolo,corso,livello,settimana,anno_accademico,insegnante',
@@ -51,6 +53,22 @@ test('Registro Coreografie headers map course context and preserve password colu
   assert.equal(record.raw.Password, 'fixture-secret');
 });
 
+test('import issues retain actionable details without exposing raw sensitive fields', () => {
+  const parsed = archives.validateCsv([
+    'Data registrazione,Insegnante,Settimana,Sede corso,Livello corso,Tipo attività,Coreografia,Password',
+    '30/10/2026,Trainer,44 - Lun 26/10 – Dom 01/11/2026,Sala,BASE,Coreografia spiegata,Alpha,fixture-secret',
+    ',Trainer,44 - Lun 26/10 – Dom 01/11/2026,Sala,BASE,LEZIONE DA CONTROLLARE,,fixture-secret'
+  ].join('\n'));
+  const issues = archives.getImportIssues({ records: parsed.valid, rejected: parsed.rejected, ambiguous: parsed.ambiguous });
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].status, 'Non acquisita');
+  assert.equal(issues[0].instructor, 'Trainer');
+  assert.equal(issues[0].activity, 'LEZIONE DA CONTROLLARE');
+  assert.equal(issues[1].title, 'Alpha');
+  assert.equal(issues[1].registeredAt, '30/10/2026');
+  assert.doesNotMatch(JSON.stringify(issues), /fixture-secret|Password/);
+});
+
 test('catalog title lookup never resolves duplicate normalized titles to an arbitrary song', () => {
   const catalog = [{ id: '001', title: 'Café Country' }, { id: '002', title: 'Cafe Country' }];
   const getTitle = (song) => song.title;
@@ -58,6 +76,60 @@ test('catalog title lookup never resolves duplicate normalized titles to an arbi
   assert.equal(archives.findCatalogTitleMatches('Unknown', catalog, getTitle).length, 0);
   const unique = [{ id: '003', title: 'Alpha' }];
   assert.deepEqual(archives.findCatalogTitleMatches('Alpha', unique, getTitle), unique);
+});
+
+test('temporary resolution stays in memory, shares across tabs and never changes the stored archive', () => {
+  const channels = new Set();
+  class Channel {
+    constructor() { channels.add(this); }
+    postMessage(data) { for (const channel of channels) if (channel !== this) channel.onmessage?.({ data }); }
+    close() { channels.delete(this); }
+  }
+  const createTab = () => {
+    const dom = new JSDOM('<body></body>', { url: 'http://localhost:5500/Bordero/pages/bordero.html', runScripts: 'outside-only' });
+    dom.window.BroadcastChannel = Channel;
+    dom.window.eval(fs.readFileSync('Bordero/js/course-archives.js', 'utf8'));
+    return dom;
+  };
+  const first = createTab();
+  const second = createTab();
+  try {
+    const records = [
+      { id: 'a', title: 'Alpha', branoId: '', week: 38, weekLabel: '38 - 15/09 – 21/09/2026', season: '', course: 'Sala', level: 'BASE' },
+      { id: 'b', title: '', branoId: '003', week: 39, season: '2026/2027' },
+      { id: 'c', title: 'Unknown', branoId: '', week: 40 }
+    ];
+    const stored = JSON.stringify({ external: { records }, history: [] });
+    first.window.localStorage.setItem(archives.STORAGE_KEY, stored);
+    second.window.localStorage.setItem(archives.STORAGE_KEY, stored);
+    const catalog = [{ id: '001', title: 'Alpha' }, { id: '002', title: 'Alpha' }, { id: '003', title: 'Beta' }];
+    assert.equal(first.window.courseArchives.startTemporary(records, catalog, (song) => song.title), 2);
+    const resolved = second.window.courseArchives.getTemporaryRecords();
+    assert.equal(resolved[0].branoId, '001');
+    assert.equal(resolved[0].season, '2026/2027');
+    assert.equal(resolved[1].title, 'Beta');
+    assert.equal(resolved[2].branoId, '');
+    assert.equal(first.window.localStorage.getItem(archives.STORAGE_KEY), stored);
+    assert.equal(second.window.localStorage.getItem(archives.STORAGE_KEY), stored);
+    assert.equal(second.window.courseArchives.getRecords()[0].branoId, '');
+    second.window.localStorage.setItem(archives.STORAGE_KEY, JSON.stringify({ external: { records: [] } }));
+    assert.equal(second.window.courseArchives.getTemporaryRecords(), null);
+    second.window.courseArchives.stopTemporary();
+    assert.equal(first.window.courseArchives.getTemporaryRecords(), null);
+    second.window.localStorage.setItem(archives.STORAGE_KEY, stored);
+    first.window.courseArchives.startTemporary(records, catalog, (song) => song.title);
+    assert.ok(second.window.courseArchives.getTemporaryRecords());
+    first.window.localStorage.setItem(archives.STORAGE_KEY, JSON.stringify({ external: { records: [] } }));
+    first.window.dispatchEvent(new first.window.CustomEvent('bordero:course-archive-updated'));
+    assert.equal(first.window.courseArchives.getTemporaryRecords(), null);
+    assert.equal(second.window.courseArchives.getTemporaryRecords(), null);
+  } finally {
+    first.window.dispatchEvent(new first.window.Event('pagehide'));
+    second.window.dispatchEvent(new second.window.Event('pagehide'));
+    first.window.close();
+    second.window.close();
+    channels.clear();
+  }
 });
 
 test('JSON read adapter preserves password fields in array records before CSV conversion', () => {

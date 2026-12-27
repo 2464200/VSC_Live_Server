@@ -135,8 +135,10 @@ test('external records without choreography IDs match only a unique exact catalo
   assert.match(manager.allBrani.find((row) => row.id === '001').course_week_details, /titolo univoco/);
   manager.allBrani.find((row) => row.id === '002').titolo = 'Alpha';
   manager.applyCourseWeeksToBrani();
-  assert.equal(manager.allBrani.find((row) => row.id === '001').course_week, '?');
+  assert.equal(manager.allBrani.find((row) => row.id === '001').course_week, '39 ⚠');
+  assert.deepEqual(Array.from(manager.allBrani.find((row) => row.id === '001').course_weeks), []);
   assert.match(manager.allBrani.find((row) => row.id === '001').course_week_details, /più volte nel catalogo/);
+  assert.match(manager.allBrani.find((row) => row.id === '001').course_week_details, /possibili.*non tutte attribuibili/i);
 });
 
 test('external exact ID wins over duplicated-title fallback and unrelated incomplete history', async (t) => {
@@ -158,7 +160,7 @@ test('external exact ID wins over duplicated-title fallback and unrelated incomp
   assert.deepEqual(Array.from(alpha.course_weeks), [38]);
 });
 
-test('external question mark remains for a potentially relevant record with incomplete context', async (t) => {
+test('external weeks show a warning for potentially relevant records with incomplete context', async (t) => {
   const h = await harness(t);
   const { window, manager } = h;
   manager.courseSelection = { seasonId: activeSeason, level: 'BASE', course: 'Salsa', week: 53 };
@@ -171,8 +173,10 @@ test('external question mark remains for a potentially relevant record with inco
   manager.applyCourseWeeksToBrani();
 
   const alpha = manager.allBrani.find((row) => row.id === '001');
-  assert.equal(alpha.course_week, '?');
-  assert.match(alpha.course_week_details, /dati incompleti.*settimana non attribuibile/i);
+  assert.equal(alpha.course_week, '38, 41 ⚠');
+  assert.deepEqual(Array.from(alpha.course_weeks), [38]);
+  assert.match(alpha.course_week_details, /dati incompleti/i);
+  assert.match(alpha.course_week_details, /corso mancante.*settimana 41/i);
 });
 
 test('external SETTIMANA stays within the selected course or venue', async (t) => {
@@ -191,8 +195,60 @@ test('external SETTIMANA stays within the selected course or venue', async (t) =
   assert.equal(manager.allBrani.find((row) => row.id === '001').course_week, '41');
   manager.courseSelection.course = '';
   manager.applyCourseWeeksToBrani();
-  assert.equal(manager.allBrani.find((row) => row.id === '001').course_week, '?');
+  assert.equal(manager.allBrani.find((row) => row.id === '001').course_week, '38, 41 ⚠');
+  assert.deepEqual(Array.from(manager.allBrani.find((row) => row.id === '001').course_weeks), []);
   assert.match(manager.allBrani.find((row) => row.id === '001').course_week_details, /seleziona corso \/ sede/i);
+});
+
+test('ambiguous title suggestions respect context and do not assign unknown weeks to filters', async (t) => {
+  const { window, manager } = await harness(t);
+  manager.allBrani.find((row) => row.id === '002').titolo = 'Alpha';
+  manager.courseSelection = { seasonId: activeSeason, level: 'BASE', course: 'Salsa', week: 53 };
+  window.courseArchives.persistExternal({ valid: [
+    { id: 'candidate', title: 'Alpha', course: 'Salsa', level: 'BASE', week: 39, season: '2026/2027' },
+    { id: 'missing-course', title: 'Alpha', course: '', level: 'BASE', week: 41, season: '2026/2027' },
+    { id: 'different-course', title: 'Alpha', course: 'Bachata', level: 'BASE', week: 42, season: '2026/2027' },
+    { id: 'previous-season', title: 'Alpha', course: 'Salsa', level: 'BASE', week: 43, season: '2025/2026' },
+    { id: 'review', title: 'Alpha', course: 'Salsa', level: 'BASE', week: 44, season: '2026/2027', activity: 'Ripasso' }
+  ], rejected: [], ambiguous: [], total: 5 });
+  manager.applyCourseWeeksToBrani();
+  const alpha = manager.allBrani.find((row) => row.id === '001');
+  assert.equal(alpha.course_week, '39, 41 ⚠');
+  assert.deepEqual(Array.from(alpha.course_weeks), []);
+  assert.match(alpha.course_week_details, /associazione all’ID non confermata/);
+  assert.match(alpha.course_week_details, /corso mancante/);
+  assert.doesNotMatch(alpha.course_week_details, /settimana 42|settimana 43|settimana 44/);
+  manager.courseSelection.level = '';
+  manager.applyFilters();
+  const cell = window.document.querySelector('[data-brano-id="001"] .col-settimana');
+  assert.equal(cell.textContent, '39, 41 ⚠');
+  assert.match(cell.title, /settimane possibili/i);
+  assert.match(cell.title, /associazione all’ID non confermata/);
+
+  manager.courseSelection.archiveSeason = '2024/2025';
+  manager.applyCourseWeeksToBrani();
+  assert.equal(alpha.course_week, '?');
+});
+
+test('temporary assignments appear in the table without changing saved tracks or week filters', async (t) => {
+  const { window, manager } = await harness(t);
+  window.BroadcastChannel = class { postMessage() {} };
+  manager.allBrani.find((row) => row.id === '002').titolo = 'Alpha';
+  manager.courseSelection = { seasonId: activeSeason, archiveSeason: '2026/2027', level: '', course: '', week: 53 };
+  window.courseArchives.persistExternal({ valid: [
+    { id: 'candidate', title: 'Alpha', branoId: '', course: 'Sala', level: 'BASE', week: 39, season: '2026/2027' }
+  ], rejected: [], ambiguous: [], total: 1 });
+  const before = window.localStorage.getItem(window.courseArchives.STORAGE_KEY);
+  window.courseArchives.startTemporary(window.courseArchives.read().external.records, manager.allBrani, (song) => song.titolo);
+  manager.applyCourseWeeksToBrani();
+  manager.renderTable();
+  const cell = window.document.querySelector('[data-brano-id="001"] .col-settimana');
+  assert.match(cell.textContent, /39 ⚠ TEMP/);
+  assert.match(cell.title, /arbitrariamente e solo in memoria/);
+  assert.deepEqual(Array.from(manager.allBrani.find((row) => row.id === '001').course_weeks), []);
+  assert.equal(window.localStorage.getItem(window.courseArchives.STORAGE_KEY), before);
+  window.courseArchives.stopTemporary();
+  assert.doesNotMatch(window.document.querySelector('[data-brano-id="001"] .col-settimana').textContent, /TEMP/);
 });
 
 test('external archive uses its academic season when the manual program is on another season', async (t) => {

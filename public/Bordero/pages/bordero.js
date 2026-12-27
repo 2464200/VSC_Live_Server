@@ -218,6 +218,7 @@ class BorderoTableManager {
       window.addEventListener('bordero:course-archive-updated', () => this.refreshCourseProgramFilter());
     }
     window.addEventListener('bordero:choreo-program-updated', () => this.refreshCourseProgramFilter());
+    window.addEventListener('bordero:temporary-course-resolution', () => this.renderTable());
     this.refreshCourseProgramFilter();
     store.load({ force: true }).then(() => this.refreshCourseProgramFilter());
     store.startPolling();
@@ -375,10 +376,6 @@ class BorderoTableManager {
         const idMatches = byId.get(String(brano.id)) || [];
         const titleAmbiguous = !idMatches.length && titleCandidates.length > 0 && (catalogTitleCounts.get(catalogTitle) || 0) > 1;
         const matches = idMatches.length ? idMatches : (titleAmbiguous ? [] : titleCandidates);
-        const sameSeason = matches.filter((r) => {
-          const gotSeason = String(r.season || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-');
-          return Boolean(expectedSeason && gotSeason === expectedSeason);
-        });
         const contextual = matches.filter((r) => {
           const gotSeason = String(r.season || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-');
           return Boolean(expectedSeason && gotSeason === expectedSeason && r.course && (!level || this.normalizeCourseLevel(r.level) === level) && (!this.courseSelection?.course || String(r.course).trim() === this.courseSelection.course));
@@ -386,7 +383,7 @@ class BorderoTableManager {
         const matchingCourses = new Set(matches.filter((r) => this.normalizeCourseLevel(r.level) === level && String(r.season || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-') === expectedSeason && r.course).map((r) => String(r.course).trim()));
         const courseAmbiguous = Boolean(level && !this.courseSelection?.course && matchingCourses.size > 1);
         const selectedCourse = this.courseSelection?.course || '';
-        const possibleContext = matches.filter((r) => {
+        const possibleContext = (titleAmbiguous ? titleCandidates : matches).filter((r) => {
           const recordSeason = String(r.season || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-');
           const recordLevel = this.normalizeCourseLevel(r.level);
           const recordCourse = String(r.course || '').trim();
@@ -410,7 +407,23 @@ class BorderoTableManager {
           brano.course_week_details += ' · Altri record compatibili hanno dati incompleti: settimana non attribuibile con certezza.';
         }
         if (weeks.length && contextual.some((r) => !r.branoId)) brano.course_week_details = `Corrispondenza per titolo univoco · ${brano.course_week_details}`;
-        if (titleAmbiguous || courseAmbiguous || (matches.length && missingContext)) brano.course_week = '?';
+        if (titleAmbiguous || courseAmbiguous || (matches.length && missingContext)) {
+          const possibleWeeks = [...new Set(possibleContext.map((r) => Number(r.week))
+            .filter((week) => Number.isInteger(week) && week >= 1 && week <= 53))].sort((a, b) => a - b);
+          const reasons = [
+            titleAmbiguous ? 'Titolo presente più volte nel catalogo: associazione all’ID non confermata.' : '',
+            courseAmbiguous ? 'Più corsi o sedi: seleziona corso / sede per distinguere le settimane.' : '',
+            missingContext ? 'Dati incompleti: stagione, corso o livello mancanti.' : ''
+          ].filter(Boolean);
+          const details = possibleContext.map((r) =>
+            `${r.course || 'corso mancante'} · ${r.level || 'livello mancante'} · settimana ${r.week} · ${r.season || 'stagione mancante'}`);
+          brano.course_week = possibleWeeks.length ? `${possibleWeeks.join(', ')} ⚠` : '?';
+          brano.course_week_details = [
+            'Settimane possibili, non tutte attribuibili con certezza.',
+            ...reasons,
+            ...details
+          ].join(' ');
+        }
       }
       return;
     }
@@ -2649,6 +2662,23 @@ class BorderoTableManager {
   renderTable() {
     const tbody = document.getElementById('brani-tbody');
     const emptyState = document.getElementById('empty-state');
+    const temporaryRecords = window.courseArchives?.getTemporaryRecords?.();
+    const temporaryById = new Map();
+    for (const record of temporaryRecords || []) {
+      if (!record.temporaryResolution || !record.branoId || !this.isTeachingCourseActivity(record)) continue;
+      const season = String(record.season || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-');
+      const expected = String(this.courseSelection?.archiveSeason || this.courseSelection?.seasonId || '').replace(/\s/g, '').replace(/[–—]/g, '-').replace('/', '-');
+      const level = this.courseSelection?.level || '';
+      const course = this.courseSelection?.course || '';
+      if (season && expected && season !== expected) continue;
+      if (level && record.level && this.normalizeCourseLevel(record.level) !== level) continue;
+      if (course && record.course && record.course.trim() !== course) continue;
+      const week = Number(record.week);
+      if (!Number.isInteger(week) || week < 1 || week > 53) continue;
+      const id = String(record.branoId);
+      if (!temporaryById.has(id)) temporaryById.set(id, new Set());
+      temporaryById.get(id).add(week);
+    }
 
     if (this.filteredBrani.length === 0) {
       this.displayedBrani = [];
@@ -2668,7 +2698,7 @@ class BorderoTableManager {
 
     // Renderizza righe
     tbody.innerHTML = this.displayedBrani
-      .map(brano => this.createBranoRow(brano))
+      .map(brano => this.createBranoRow(brano, temporaryById.get(String(brano.id))))
       .join('');
 
     // Event listeners per click righe
@@ -2874,7 +2904,7 @@ class BorderoTableManager {
   /**
    * Crea HTML riga brano
    */
-  createBranoRow(brano) {
+  createBranoRow(brano, temporaryWeeks) {
     const isCompleted = this.isExecutedBrano(brano);
     const completedClass = isCompleted ? 'completed' : '';
     const flagLabel = isCompleted ? 'Ripristina disponibilita' : 'Segna come eseguito (seleziona prima NEXT)';
@@ -2895,6 +2925,9 @@ class BorderoTableManager {
       : '-';
     const nextCellValue = brano.next_coreo || brano.nextCoreo || brano['next coreo'] || '';
     const nextSelectionMarker = brano.next_selected ? '<span class="next-choice-icon" aria-label="Scelta NEXT effettuata">✓</span>' : '';
+    const tempLabel = temporaryWeeks?.size ? [...temporaryWeeks].sort((a, b) => a - b).join(', ') : '';
+    const weekDisplay = tempLabel ? `${brano.course_week || '—'} · ${tempLabel} ⚠ TEMP` : brano.course_week || '-';
+    const weekDetails = tempLabel ? `${brano.course_week_details || ''} · TEMP: settimane attribuite arbitrariamente e solo in memoria; non usate nei filtri.` : brano.course_week_details;
 
     const consoleStatusClass = !isCompleted
       ? this.getConsoleRowStatusClass(brano.consoleStatus)
@@ -2913,7 +2946,7 @@ class BorderoTableManager {
         <td class="col-titolo-brano">${brano.brano || brano.song || brano.canzone || ''}</td>
         <td class="col-richieste${richiesteHighlightClass}">${richiesteContent}</td>
         <td class="col-livello">${brano.info_livello || '-'}</td>
-        <td class="col-settimana" title="${this.escapeHtml(brano.course_week_details || 'Coreografia non prevista nel programma della stagione attiva').replace(/"/g, '&quot;')}">${brano.course_week || '-'}</td>
+        <td class="col-settimana" title="${this.escapeHtml(weekDetails || 'Coreografia non prevista nel programma della stagione attiva').replace(/"/g, '&quot;')}">${this.escapeHtml(weekDisplay)}</td>
         <td class="col-coreo-1">${brano.info_coreo_1 || brano.info_coreo || '-'}</td>
         <td class="col-coreo-2">${brano.info_coreo_2 || '-'}</td>
         <td class="col-coreografo">${brano.coreografo || '-'}</td>

@@ -17,6 +17,8 @@
       this.recordsFilter = { level: '', week: 53 };
       this.selectedCsv = null;
       this.externalImportPreview = null;
+      this.issuesSource = null;
+      this.issuesRevision = 0;
       this.init();
     }
 
@@ -110,12 +112,51 @@
         await this.refreshGoogleSheets({ automatic: false });
       });
       document.getElementById('btn-restore-archive').addEventListener('click', () => this.restoreArchiveVersion());
+      document.getElementById('btn-issues-current').addEventListener('click', () => {
+        this.issuesRevision += 1;
+        this.issuesSource = null;
+        this.renderImportIssues();
+      });
+      document.getElementById('btn-issues-local-registro').addEventListener('click', () => this.loadLocalRegistroIssues());
+      document.getElementById('course-issues-instructor').addEventListener('change', () => this.renderImportIssues());
+      document.getElementById('btn-export-issues').addEventListener('click', () => this.exportImportIssues());
+      document.getElementById('btn-temporary-resolution').addEventListener('click', () => this.toggleTemporaryResolution());
+      window.addEventListener('bordero:temporary-course-resolution', () => {
+        this.renderTemporaryResolution();
+        this.renderSelectedSeason();
+      });
       window.addEventListener('bordero:course-archive-updated', () => {
         this.renderArchiveMetadata();
         this.renderSelectedSeason();
       });
       this.renderArchiveMetadata();
       this.renderGoogleSheetFiles();
+    }
+
+    toggleTemporaryResolution() {
+      const archives = window.courseArchives;
+      const status = document.getElementById('temporary-resolution-status');
+      try {
+        if (archives.getTemporaryRecords()) {
+          archives.stopTemporary();
+        } else {
+          const records = archives.read().external?.records || [];
+          archives.startTemporary(records, this.brani, (song) => this.trackTitle(song));
+        }
+        this.renderTemporaryResolution();
+        this.renderSelectedSeason();
+      } catch (error) {
+        status.textContent = `Risoluzione temporanea non disponibile: ${error.message}`;
+      }
+    }
+
+    renderTemporaryResolution() {
+      const records = window.courseArchives.getTemporaryRecords();
+      const button = document.getElementById('btn-temporary-resolution');
+      button.setAttribute('aria-pressed', String(Boolean(records)));
+      document.getElementById('temporary-resolution-status').textContent = records
+        ? `ATTIVA SOLO IN MEMORIA · ${records.filter((record) => record.temporaryResolution).length} attribuzioni provvisorie. Schede dello stesso browser; filtri ed esportazioni restano invariati. Si disattiva chiudendo la scheda che l’ha attivata.`
+        : 'Non attiva. Le attribuzioni arbitrarie non vengono salvate.';
     }
 
     async saveGoogleSheetFiles(sheets, syncedAt) {
@@ -311,13 +352,102 @@
       historySelect.value = [...historySelect.options].some((option) => option.value === previous) ? previous : '';
       document.getElementById('btn-restore-archive').disabled = !historySelect.value;
       historySelect.onchange = () => { document.getElementById('btn-restore-archive').disabled = !historySelect.value; };
+      this.renderImportIssues();
+      this.renderTemporaryResolution();
+    }
+
+    renderImportIssues() {
+      const current = window.courseArchives.read().external;
+      const snapshot = this.issuesSource?.snapshot || current;
+      const acquiredAt = Date.parse(current?.acquiredAt || '');
+      const source = this.issuesSource?.label || (current
+        ? `Archivio corrente · ${current.origin}${Number.isFinite(acquiredAt) ? ` · acquisito ${new Date(acquiredAt).toLocaleString('it-IT')}` : ''}`
+        : 'Nessun archivio acquisito');
+      this.importIssuesSourceLabel = source;
+      const hasDetails = snapshot && Array.isArray(snapshot.rejected) && Array.isArray(snapshot.ambiguous);
+      const issues = hasDetails ? window.courseArchives.getImportIssues(snapshot) : [];
+      const select = document.getElementById('course-issues-instructor');
+      const previous = select.value;
+      const instructors = [...new Set(issues.map((item) => item.instructor).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+      select.replaceChildren(new Option('Tutti gli insegnanti', ''));
+      instructors.forEach((name) => select.add(new Option(name, name)));
+      select.value = instructors.includes(previous) ? previous : '';
+      this.visibleImportIssues = issues.filter((item) => !select.value || item.instructor === select.value);
+      document.getElementById('course-issues-status').textContent = !snapshot
+        ? `${source}. Acquisisci un archivio per visualizzare le segnalazioni.`
+        : !hasDetails ? `${source}. Dettagli non disponibili: rileggi la fonte per analizzarla.`
+          : `${source} · ${this.visibleImportIssues.length} di ${issues.length} segnalazioni. Le righe CSV sono conteggiate escludendo quelle vuote.`;
+      const rows = this.visibleImportIssues.map((item) => [
+        item.status, item.row || '—', item.registeredAt || '—', item.instructor || '—',
+        item.week || '—', item.course || '—', item.level || '—', item.activity || '—',
+        item.branoId || '—', item.title || '—', item.reason || 'Da verificare'
+      ]);
+      document.getElementById('course-issues-body').innerHTML = rows.length
+        ? rows.map((row) => `<tr>${row.map((value) => `<td>${this.escapeText(value)}</td>`).join('')}</tr>`).join('')
+        : '<tr><td colspan="11">Nessuna segnalazione da mostrare.</td></tr>';
+      document.getElementById('btn-export-issues').disabled = !rows.length;
+    }
+
+    async loadLocalRegistroIssues() {
+      const status = document.getElementById('course-issues-status');
+      if (!this.isLocalFileHost()) {
+        status.textContent = 'Il Registro locale è disponibile solo dal progetto avviato sul PC.';
+        return;
+      }
+      const button = document.getElementById('btn-issues-local-registro');
+      const revision = ++this.issuesRevision;
+      button.disabled = true;
+      try {
+        const response = await fetch('/Registro/Registrazioni.csv', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const preview = this.prepareExternalPreview(await response.text(), 'Registro locale');
+        if (revision !== this.issuesRevision) return;
+        this.issuesSource = {
+          snapshot: { records: preview.valid, rejected: preview.rejected, ambiguous: preview.ambiguous },
+          label: 'Registro locale separato: può contenere dati non più presenti nella fonte corrente'
+        };
+        document.getElementById('course-issues-instructor').value = '';
+        this.renderImportIssues();
+      } catch (error) {
+        if (revision === this.issuesRevision) status.textContent = `Analisi del Registro locale non riuscita: ${error.message}. L’elenco precedente è invariato.`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    exportImportIssues() {
+      if (!this.visibleImportIssues?.length) return;
+      const columns = ['status', 'row', 'registeredAt', 'instructor', 'week', 'course', 'level', 'activity', 'branoId', 'title', 'reason'];
+      const header = ['fonte', 'stato', 'riga_csv', 'data_registrazione', 'insegnante', 'settimana', 'corso_sede', 'livello', 'attivita', 'id_coreografia', 'coreografia', 'da_verificare'];
+      const safeCsv = (value) => {
+        const text = String(value ?? '');
+        return this.csv(/^[\s]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text) ? `'${text}` : text);
+      };
+      const lines = [header.map(safeCsv).join(','), ...this.visibleImportIssues.map((item) =>
+        [this.importIssuesSourceLabel, ...columns.map((key) => item[key])].map(safeCsv).join(','))];
+      return this.download('registrazioni-da-verificare.csv', `\uFEFF${lines.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
     }
 
     prepareExternalPreview(csv, origin) {
       const preview = window.courseArchives.validateCsv(csv);
       const idWarning = 'ID coreografia assente; possibile associazione solo per titolo esatto e univoco';
       for (const record of preview.valid) {
-        if (record.branoId) continue;
+        const addWarning = (reason) => {
+          const warning = preview.ambiguous.find((item) => item.id === record.id);
+          if (warning) warning.reason = [warning.reason, reason].filter(Boolean).join('; ');
+          else preview.ambiguous.push({ id: record.id, title: record.title, branoId: record.branoId, reason });
+        };
+        if (!record.instructor) addWarning('insegnante assente');
+        if (record.branoId) {
+          const song = this.findSong(record.branoId);
+          if (!record.title) addWarning('titolo/coreografia assente');
+          if (!this.brani.length) addWarning('catalogo non disponibile per verificare l’ID');
+          else if (!song) addWarning('ID non trovato nel catalogo');
+          else if (record.title && !window.courseArchives.findCatalogTitleMatches(record.title, [song], (item) => this.trackTitle(item)).length) {
+            addWarning('titolo diverso da quello associato all’ID nel catalogo');
+          }
+          continue;
+        }
         const matches = window.courseArchives.findCatalogTitleMatches(record.title, this.brani, (song) => this.trackTitle(song));
         record.catalogTitleMatchCount = matches.length;
         const warning = preview.ambiguous.find((item) => item.id === record.id);
@@ -423,7 +553,7 @@
         button.title = `Ordina per ${labels[field].toLocaleLowerCase('it')} in ordine ${active && this.recordsSort.direction === 'asc' ? 'decrescente' : 'crescente'}`;
         button.disabled = !(window.courseArchives?.read().external?.records?.length);
       });
-      document.querySelectorAll('.course-records-table th').forEach((header, index) => {
+      document.querySelectorAll('.course-records-panel .course-records-table th').forEach((header, index) => {
         const field = ['week', 'level', 'id', 'title'][index];
         if (field) header.setAttribute('aria-sort', this.recordsSort.field === field ? this.recordsSort.direction === 'asc' ? 'ascending' : 'descending' : 'none');
       });
@@ -846,7 +976,7 @@
       if (activeArchive === 'external') {
         const archiveName = 'VSC_REGISTRO';
         const snapshot = window.courseArchives.read().external;
-        const records = snapshot?.records || [];
+        const records = window.courseArchives.getTemporaryRecords() || snapshot?.records || [];
         this.updateRecordsSortButtons();
         const levelFilter = document.getElementById('course-records-level-filter');
         const weekFilter = document.getElementById('course-records-week-filter');
@@ -865,7 +995,7 @@
           <td>${this.escape(record.branoId || this.resolveCatalogSong(record)?.id || 'ID mancante')}</td>
           <td>${this.escape(record.title || record.trackTitle || 'Titolo non specificato')}</td>
           <td>${this.escape(record.instructor || '—')}</td>
-          <td>Origine: VSC_REGISTRO</td>
+          <td>${record.temporaryResolution ? '⚠ Risoluzione temporanea' : 'Origine: VSC_REGISTRO'}</td>
         </tr>`).join('') : '<tr><td colspan="6">Archivio vuoto o nessun record corrispondente ai filtri.</td></tr>';
         return;
       }

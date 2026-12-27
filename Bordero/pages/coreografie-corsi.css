@@ -47,6 +47,9 @@
 #course-selected-csv { color: #ccc; overflow-wrap: anywhere; }
 .course-help { margin: 12px 0 0; color: #aaa; font-size: .88rem; }
 .course-help code { color: #ffd19c; }
+.course-issues { border-top: 1px solid #444; margin-top: 16px; padding-top: 15px; }
+.course-issues .course-season-controls { margin-top: 10px; }
+.course-issues .course-table-wrap { max-height: 360px; overflow: auto; margin-top: 8px; }
 .course-import-layout { display: block; }
 .course-import-content { min-width: 0; }
 .course-calendar { position: fixed; z-index: 2000; width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; border: 1px solid #777; border-radius: 12px; background: #292929; color: #f3f3f3; box-shadow: 0 12px 40px #0009; }

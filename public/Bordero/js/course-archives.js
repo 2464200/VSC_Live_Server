@@ -9,6 +9,37 @@
       if (event.key === api.PREF_KEY) root.dispatchEvent(new root.CustomEvent('bordero:course-archive-changed', { detail: { archive: api.getActive() } }));
       if (event.key === api.STORAGE_KEY) root.dispatchEvent(new root.CustomEvent('bordero:course-archive-updated'));
     });
+    if (root.document && /\/pages\/(?:dj-preselezione|coreografie-stampa)\.html$/i.test(root.location.pathname)) {
+      const renderTemporary = () => {
+        let panel = root.document.getElementById('temporary-course-preview');
+        const records = api.getTemporaryRecords()?.filter((record) => record.temporaryResolution) || [];
+        if (!records.length) { panel?.remove(); return; }
+        if (!panel) {
+          panel = root.document.createElement('details');
+          panel.id = 'temporary-course-preview';
+          panel.style.cssText = 'margin:12px;padding:12px;border:1px solid #ff8a00;background:#222;color:#fff;';
+          (root.document.querySelector('.screen-shell') || root.document.body).prepend(panel);
+        }
+        panel.replaceChildren();
+        const title = root.document.createElement('summary');
+        title.textContent = `⚠ ${records.length} attribuzioni temporanee · solo in memoria`;
+        panel.append(title);
+        const note = root.document.createElement('p');
+        note.textContent = 'Anteprima arbitraria: non modifica filtri, stampa, esportazioni o archivi.';
+        panel.append(note);
+        const list = root.document.createElement('ul');
+        for (const record of records) {
+          const item = root.document.createElement('li');
+          item.textContent = `${record.branoId || 'ID mancante'} · ${record.title || 'titolo mancante'} · settimana ${record.week || '—'} · ${record.course || 'corso mancante'}`;
+          list.append(item);
+        }
+        panel.append(list);
+      };
+      root.addEventListener('bordero:temporary-course-resolution', renderTemporary);
+      root.addEventListener('bordero:course-archive-updated', renderTemporary);
+      if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', renderTemporary, { once: true });
+      else renderTemporary();
+    }
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
@@ -136,6 +167,107 @@
     for (let i = 0; i < value.length; i += 1) { hash ^= BigInt(value.charCodeAt(i)); hash = (hash * prime) & mask; }
     return `ext-${hash.toString(16).padStart(16, '0')}`;
   };
+  let temporary = null;
+  let temporaryOwner = false;
+  let temporaryChannel = null;
+  let temporaryExpiry = null;
+  let temporaryHeartbeat = null;
+  const temporaryId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const snapshotKey = (records) => stableId(JSON.stringify(records.map((r) =>
+    [r.id, r.branoId, r.title, r.week, r.weekLabel, r.season, r.course, r.level, r.activity])));
+  function notifyTemporary() {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('bordero:temporary-course-resolution'));
+  }
+  function clearTemporary(broadcast = false) {
+    if (broadcast && temporaryOwner && temporaryChannel) temporaryChannel.postMessage({ type: 'stop', owner: temporaryId });
+    const changed = Boolean(temporary);
+    temporary = null;
+    temporaryOwner = false;
+    clearTimeout(temporaryExpiry);
+    clearInterval(temporaryHeartbeat);
+    if (changed) notifyTemporary();
+  }
+  function installTemporaryChannel() {
+    if (temporaryChannel) return temporaryChannel;
+    if (typeof window === 'undefined' || typeof window.BroadcastChannel !== 'function') {
+      throw new Error('Condivisione temporanea non disponibile in questo browser.');
+    }
+    temporaryChannel = new window.BroadcastChannel('bordero-course-temporary-resolution-v1');
+    temporaryChannel.onmessage = (event) => {
+      const message = event.data;
+      if (message?.type === 'request' && temporaryOwner && temporary) {
+        temporaryChannel.postMessage({ type: 'active', ...temporary });
+      } else if (message?.type === 'stop-request' && temporaryOwner && message.owner === temporaryId) {
+        clearTemporary(true);
+      } else if (message?.type === 'active' && message.owner && message.owner !== temporaryId && Array.isArray(message.changes)) {
+        if (temporaryOwner && temporaryId < message.owner) return;
+        if (temporaryOwner) clearTemporary();
+        const previous = JSON.stringify(temporary);
+        temporary = { owner: message.owner, key: message.key, changes: message.changes };
+        clearTimeout(temporaryExpiry);
+        temporaryExpiry = setTimeout(() => clearTemporary(), 16000);
+        if (previous !== JSON.stringify(temporary)) notifyTemporary();
+      } else if (message?.type === 'stop' && !temporaryOwner && temporary?.owner === message.owner) {
+        clearTemporary();
+      }
+    };
+    window.addEventListener('pagehide', () => clearTemporary(true));
+    window.addEventListener('bordero:course-archive-updated', () => {
+      if (temporary && temporary.key !== snapshotKey(read().external?.records || [])) clearTemporary(true);
+    });
+    temporaryChannel.postMessage({ type: 'request' });
+    return temporaryChannel;
+  }
+  function startTemporary(records, catalog, getTitle) {
+    if (!Array.isArray(records) || !records.length) throw new Error('Nessuna registrazione acquisita da analizzare.');
+    if (!Array.isArray(catalog) || !catalog.length) throw new Error('Catalogo coreografie non disponibile.');
+    const channel = installTemporaryChannel();
+    const changes = [];
+    const idCounts = new Map();
+    records.forEach((record) => {
+      const id = clean(record.id);
+      if (id) idCounts.set(id, (idCounts.get(id) || 0) + 1);
+    });
+    for (const record of records) {
+      if (!clean(record.id) || idCounts.get(clean(record.id)) !== 1) continue;
+      const update = { id: record.id };
+      if (!clean(record.branoId) && clean(record.title)) {
+        const first = findCatalogTitleMatches(record.title, catalog, getTitle).find((song) => clean(song.id));
+        if (first) update.branoId = clean(first.id);
+      } else if (clean(record.branoId) && !clean(record.title)) {
+        const matches = catalog.filter((song) => clean(song.id) === clean(record.branoId));
+        if (matches.length === 1 && clean(getTitle(matches[0]))) update.title = clean(getTitle(matches[0]));
+      }
+      if (!clean(record.season)) {
+        const season = deriveAcademicSeason(record.weekLabel);
+        if (season) update.season = season;
+      }
+      if (Object.keys(update).length > 1) changes.push(update);
+    }
+    clearTemporary(true);
+    temporary = { owner: temporaryId, key: snapshotKey(records), changes };
+    temporaryOwner = true;
+    channel.postMessage({ type: 'active', ...temporary });
+    temporaryHeartbeat = setInterval(() => channel.postMessage({ type: 'active', ...temporary }), 5000);
+    notifyTemporary();
+    return changes.length;
+  }
+  function getTemporaryRecords() {
+    const records = read().external?.records || [];
+    if (!temporary || temporary.key !== snapshotKey(records)) return null;
+    const updates = new Map(temporary.changes.map((item) => [item.id, item]));
+    return records.map((record) => {
+      const update = updates.get(record.id);
+      return update ? { ...record, ...update, temporaryResolution: true } : record;
+    });
+  }
+  function stopTemporary() {
+    if (!temporaryOwner && temporary && temporaryChannel) temporaryChannel.postMessage({ type: 'stop-request', owner: temporary.owner });
+    clearTemporary(true);
+  }
+  if (typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function') {
+    try { installTemporaryChannel(); } catch (error) { console.warn('Condivisione temporanea non disponibile:', error); }
+  }
   function deriveAcademicSeason(weekLabel) {
     const dates = [...String(weekLabel || '').matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/g)];
     let startYear; let startMonth;
@@ -186,6 +318,33 @@
       return reasons.length ? [{ id: r.id, title: r.title, branoId: r.branoId, reason: reasons.join('; ') }] : [];
     });
     return { headers, valid, rejected, ambiguous, total: rows.length - 1 };
+  }
+  function getImportIssues(snapshot) {
+    if (!snapshot) return [];
+    const records = new Map((snapshot.records || []).map((record) => [record.id, record]));
+    const rawValue = (raw, field) => {
+      const entry = Object.entries(raw || {}).find(([key]) => aliases[field].includes(headerKey(key)));
+      return clean(entry?.[1]);
+    };
+    const rejected = (snapshot.rejected || []).map((item) => ({
+      status: item.duplicate ? 'Duplicato da verificare' : 'Non acquisita',
+      row: item.row, reason: item.reason, title: rawValue(item.raw, 'title'),
+      branoId: rawValue(item.raw, 'branoId'), week: rawValue(item.raw, 'week'),
+      instructor: rawValue(item.raw, 'instructor'), course: rawValue(item.raw, 'course'),
+      level: rawValue(item.raw, 'level'), activity: rawValue(item.raw, 'activity'),
+      registeredAt: rawValue(item.raw, 'registeredAt')
+    }));
+    const ambiguous = (snapshot.ambiguous || []).map((item) => {
+      const record = records.get(item.id) || {};
+      return {
+        status: 'Acquisita da verificare', row: '', reason: item.reason,
+        title: record.title || item.title || '', branoId: record.branoId || item.branoId || '',
+        week: record.weekLabel || record.week || '', instructor: record.instructor || '',
+        course: record.course || '', level: record.level || '', activity: record.activity || '',
+        registeredAt: record.registeredAt || ''
+      };
+    });
+    return [...rejected, ...ambiguous];
   }
   function externalPayloadToCsv(payload) {
     const source = String(payload || '').trim();
@@ -392,5 +551,5 @@
       throw new Error(`Lettura remota non verificabile: ${error.message}`);
     } finally { clearTimeout(timer); }
   }
-  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, findCatalogTitleMatches, externalPayloadToCsv, compareExternalSnapshot, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, restoreHistory, getRecords, readExternal };
+  return { STORAGE_KEY, PREF_KEY, GOOGLE_SHEETS, sanitizeSheetCsv, readGoogleSheets, validateCsv, getImportIssues, findCatalogTitleMatches, externalPayloadToCsv, compareExternalSnapshot, read, getActive, setActive, persistExternal, persistGoogleSheetsSync, restoreHistory, getRecords, readExternal, startTemporary, stopTemporary, getTemporaryRecords };
 });

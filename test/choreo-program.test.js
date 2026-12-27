@@ -202,6 +202,108 @@ test('Google import preview resolves unique choreography titles to catalog IDs a
   assert.match(h.window.document.getElementById('archive-preview').textContent, /titolo ambiguo/);
 });
 
+test('import preview reports missing trainer, missing title and catalog ID mismatches', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const preview = h.window.choreoCoursePage.prepareExternalPreview([
+    'brano_id,titolo,insegnante,corso,livello,settimana,anno_accademico',
+    '001,,Trainer,Sala,BASE,38,2026/2027',
+    '999,Unknown,Trainer,Sala,BASE,39,2026/2027',
+    '002,Un altro titolo,,Sala,BASE,40,2026/2027'
+  ].join('\n'), 'test');
+  assert.equal(preview.valid.length, 3);
+  assert.match(preview.ambiguous[0].reason, /titolo\/coreografia assente/);
+  assert.match(preview.ambiguous[1].reason, /ID non trovato nel catalogo/);
+  assert.match(preview.ambiguous[2].reason, /insegnante assente/);
+  assert.match(preview.ambiguous[2].reason, /titolo diverso/);
+});
+
+test('temporary conflict button changes only the in-memory program view and not archive or exports', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const { window } = h;
+  window.BroadcastChannel = class { postMessage() {} };
+  const page = window.choreoCoursePage;
+  page.brani = [{ id: '001', titolo: 'Alpha' }, { id: '002', titolo: 'Alpha' }];
+  const parsed = window.courseArchives.validateCsv('titolo,corso,livello,settimana,anno_accademico\nAlpha,Sala,BASE,38,2026/2027');
+  window.courseArchives.persistExternal(parsed);
+  const before = window.localStorage.getItem(window.courseArchives.STORAGE_KEY);
+  const button = window.document.getElementById('btn-temporary-resolution');
+  button.click();
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.match(window.document.getElementById('temporary-resolution-status').textContent, /SOLO IN MEMORIA/);
+  assert.match(window.document.getElementById('course-records-body').textContent, /001/);
+  assert.match(window.document.getElementById('course-records-body').textContent, /Risoluzione temporanea/);
+  assert.equal(window.localStorage.getItem(window.courseArchives.STORAGE_KEY), before);
+  let exported = '';
+  page.download = (_name, text) => { exported = text; };
+  page.exportSeason();
+  assert.doesNotMatch(exported, /,001,/);
+  button.click();
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(window.localStorage.getItem(window.courseArchives.STORAGE_KEY), before);
+});
+
+test('import issues show rejected and doubtful rows, filter trainers and export without passwords', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const { window } = h;
+  const page = window.choreoCoursePage;
+  const preview = page.prepareExternalPreview([
+    'Data registrazione,Insegnante,Settimana,Sede corso,Livello corso,Tipo attività,Coreografia,Password',
+    '30/10/2026,Anna,44 - Lun 26/10 – Dom 01/11/2026,Sala,BASE,Coreografia spiegata,=DANCE,fixture-secret',
+    ',Anna,44 - Lun 26/10 – Dom 01/11/2026,Sala,BASE,LEZIONE DA CONTROLLARE,,fixture-secret',
+    ',Bob,44 - Lun 26/10 – Dom 01/11/2026,Sala,BASE,LEZIONE DA CONTROLLARE,,fixture-secret'
+  ].join('\n'), 'test');
+  window.courseArchives.persistExternal(preview);
+  const status = window.document.getElementById('course-issues-status');
+  const body = window.document.getElementById('course-issues-body');
+  assert.match(status.textContent, /3 di 3/);
+  assert.match(body.textContent, /Non acquisita/);
+  assert.match(body.textContent, /Acquisita da verificare/);
+  assert.doesNotMatch(body.textContent, /fixture-secret/);
+  const select = window.document.getElementById('course-issues-instructor');
+  select.value = 'Anna';
+  select.dispatchEvent(new window.Event('change'));
+  assert.match(status.textContent, /2 di 3/);
+  assert.doesNotMatch(body.textContent, /Bob/);
+  let exported;
+  page.download = async (name, content) => { exported = { name, content }; };
+  await page.exportImportIssues();
+  assert.equal(exported.name, 'registrazioni-da-verificare.csv');
+  assert.match(exported.content, /'=DANCE/);
+  assert.match(exported.content, /Archivio corrente/);
+  assert.doesNotMatch(exported.content, /fixture-secret|Password|Bob/);
+});
+
+test('local Registro analysis is separate and never replaces the acquired archive', async (t) => {
+  const h = await harness(true);
+  t.after(() => h.dom.window.close());
+  const { window } = h;
+  const page = window.choreoCoursePage;
+  const archives = window.courseArchives;
+  archives.persistExternal(archives.validateCsv('brano_id,titolo,corso,livello,settimana,anno_accademico\n001,Alpha,Sala,BASE,38,2026/2027'));
+  const previous = copy(archives.read().external);
+  h.setFetch(async (url) => {
+    assert.equal(url, '/Registro/Registrazioni.csv');
+    return { ok: true, text: async () => 'Coreografia,Settimana,Insegnante,Tipo attività\n,38,Trainer,LEZIONE DA CONTROLLARE' };
+  });
+  await page.loadLocalRegistroIssues();
+  assert.match(window.document.getElementById('course-issues-status').textContent, /Registro locale separato/);
+  assert.match(window.document.getElementById('course-issues-body').textContent, /Trainer/);
+  assert.deepEqual(copy(archives.read().external), previous);
+  window.document.getElementById('btn-issues-current').click();
+  assert.match(window.document.getElementById('course-issues-status').textContent, /Archivio corrente/);
+  assert.doesNotMatch(window.document.getElementById('course-issues-body').textContent, /Trainer/);
+  let finish;
+  h.setFetch(() => new Promise((resolve) => { finish = resolve; }));
+  const pending = page.loadLocalRegistroIssues();
+  window.document.getElementById('btn-issues-current').click();
+  finish({ ok: true, text: async () => 'Coreografia,Settimana,Insegnante\n,38,Trainer' });
+  await pending;
+  assert.match(window.document.getElementById('course-issues-status').textContent, /Archivio corrente/);
+});
+
 test('local VSC_REGISTRO import previews and acquires records without altering the manual store', async (t) => {
   const h = await harness(true);
   t.after(() => h.dom.window.close());
@@ -307,7 +409,7 @@ test('external records default to descending weeks and sort in both directions',
   const body = document.getElementById('course-records-body');
   const visibleIds = () => Array.from(body.children, (row) => row.children[2].textContent);
   assert.deepEqual(visibleIds(), ['010', '001', '002']);
-  assert.equal(document.querySelector('.course-records-table th').getAttribute('aria-sort'), 'descending');
+  assert.equal(document.querySelector('.course-records-panel .course-records-table th').getAttribute('aria-sort'), 'descending');
   for (const [field, ascending, descending] of [
     ['week', ['002', '001', '010'], ['010', '001', '002']],
     ['level', ['002', '001', '010'], ['010', '001', '002']],

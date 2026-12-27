@@ -6,7 +6,7 @@
   <title>BORDERÒ - Programma Coreografie Corsi</title>
   <link rel="stylesheet" href="../assets/css/style.css" />
   <link rel="stylesheet" href="../assets/css/bordero.css" />
-  <link rel="stylesheet" href="coreografie-corsi.css?v=20261103-1" />
+  <link rel="stylesheet" href="coreografie-corsi.css?v=20261227-1" />
   <script src="../assets/lib/xlsx.min.js"></script>
   <script defer src="../js/config.js"></script>
   <script defer src="../js/utils.js"></script>
@@ -18,8 +18,8 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script defer src="../js/firebase-cloud-client.js"></script>
   <script defer src="../js/choreo-program-store.js"></script>
-  <script defer src="../js/course-archives.js?v=20261227-2"></script>
-  <script defer src="coreografie-corsi.js?v=20261227-2"></script>
+  <script defer src="../js/course-archives.js?v=20261227-4"></script>
+  <script defer src="coreografie-corsi.js?v=20261227-4"></script>
 </head>
 <body>
   <div class="container choreo-course-page">
@@ -50,6 +50,21 @@
         <div class="course-season-controls"><label for="archive-history-select">Versione precedente da recuperare<select id="archive-history-select" class="select-input"><option value="">Nessuna versione precedente</option></select></label><button id="btn-restore-archive" class="btn btn-secondary" type="button" disabled>Recupera versione</button></div>
         <p id="archive-result" class="course-inline-status" role="status" aria-live="polite"></p>
         <div id="archive-preview" class="course-table-wrap" aria-live="polite"></div>
+        <section class="course-issues" aria-labelledby="course-issues-title">
+          <div class="course-panel-heading"><div><h2 id="course-issues-title">Registrazioni da verificare</h2><p>Elenco da comunicare ai dance trainer per le correzioni in VSC_REGISTRO.</p></div></div>
+          <p class="course-help">I casi acquisiti ma dubbi e quelli non acquisiti richiedono verifica; un titolo duplicato non indica necessariamente un errore del trainer. L’elenco non modifica Google né l’archivio. Il CSV esportato contiene dati personali: condividilo solo con le persone autorizzate.</p>
+          <div class="course-season-controls">
+            <label for="course-issues-instructor">Insegnante<select id="course-issues-instructor" class="select-input"><option value="">Tutti gli insegnanti</option></select></label>
+            <button id="btn-issues-current" class="btn btn-secondary" type="button">Archivio corrente</button>
+            <button id="btn-issues-local-registro" class="btn btn-secondary" type="button">Analizza Registro locale</button>
+            <button id="btn-export-issues" class="btn btn-secondary" type="button" disabled>Esporta elenco CSV</button>
+            <button id="btn-temporary-resolution" class="btn btn-secondary" type="button" aria-pressed="false">RISOLUZIONE TEMPORANEA DEI CONFLITTI</button>
+          </div>
+          <p id="temporary-resolution-status" class="course-help" role="status" aria-live="polite">Non attiva. Le attribuzioni arbitrarie non vengono salvate.</p>
+          <details class="course-help"><summary>Regole della risoluzione temporanea</summary>Per ID mancante viene scelto il primo titolo equivalente nel catalogo; per titolo mancante si usa l’ID solo se univoco. La stagione viene ricavata solo da un intervallo di date completo. Non si inventano settimane, corsi o insegnanti e non si reinseriscono righe scartate. Le attribuzioni sono arbitrarie, disponibili solo in memoria e non modificano filtri, esportazioni, stampa o archivi.</details>
+          <p id="course-issues-status" class="course-help" role="status" aria-live="polite"></p>
+          <div class="course-table-wrap"><table class="course-records-table"><thead><tr><th>Stato</th><th>Riga</th><th>Data registrazione</th><th>Insegnante</th><th>Settimana</th><th>Corso / sede</th><th>Livello</th><th>Attività</th><th>ID</th><th>Coreografia</th><th>Da verificare</th></tr></thead><tbody id="course-issues-body"></tbody></table></div>
+        </section>
       </section>
 
       <section class="course-panel course-records-panel" aria-labelledby="records-title">
