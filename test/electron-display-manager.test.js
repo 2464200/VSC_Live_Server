@@ -162,6 +162,8 @@ function loadElectronMainFor(tempDir) {
       }
 
       if (name === './ui-preferences') return require('../electron/ui-preferences');
+      if (name === './webcam-media-recorder') return require('../electron/webcam-media-recorder');
+      if (name === './webcam-recorder-ipc') return require('../electron/webcam-recorder-ipc');
       if (name === '../config/machine-ui-preferences') return require('../config/machine-ui-preferences');
 
       if (name === './webcam-recorder') {

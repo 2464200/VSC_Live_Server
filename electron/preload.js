@@ -64,6 +64,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pickDirectory: () => ipcRenderer.invoke('bordero-file-picker:pick-directory'),
     listDirectory: (targetPath) => ipcRenderer.invoke('bordero-file-picker:list-directory', targetPath)
   },
+  webcamRecorder: {
+    getState: () => ipcRenderer.invoke('webcam-recorder:media-state'),
+    startCapture: (payload) => ipcRenderer.invoke('webcam-recorder:media-start', payload),
+    writeChunk: (chunk) => ipcRenderer.invoke('webcam-recorder:media-chunk', chunk),
+    stopCapture: () => ipcRenderer.invoke('webcam-recorder:media-stop'),
+    cancelCapture: () => ipcRenderer.invoke('webcam-recorder:media-cancel')
+  },
   app: {
     shutdown: () => ipcRenderer.invoke('bordero-app:shutdown')
   },

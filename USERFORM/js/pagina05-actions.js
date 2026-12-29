@@ -35,6 +35,11 @@
   let indicatorWarningReason = "";
   let recordingStartedAt = 0;
   let recordingCounterTimer = null;
+  let mediaRecorderInstance = null;
+  let mediaRecorderStream = null;
+  let mediaRecorderWriteQueue = Promise.resolve();
+  let mediaRecorderWriteError = null;
+  let mediaRecorderStartedAt = 0;
 
   const setStatus = (msg) => {
     if (statusNode) {
@@ -450,6 +455,237 @@
     ]);
   };
 
+  const getElectronWebcamRecorder = () => {
+    const api = window.electronAPI?.webcamRecorder;
+    return api
+      && typeof api.startCapture === "function"
+      && typeof api.writeChunk === "function"
+      && typeof api.stopCapture === "function"
+      && typeof api.cancelCapture === "function"
+      ? api
+      : null;
+  };
+
+  const findMatchingAudioDevice = async (cameraName, cameraLabel = "") => {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const audios = devices.filter((item) => item.kind === "audioinput");
+    if (!audios.length) return { deviceId: "", label: "", confidence: 0 };
+
+    const candidates = [cameraName, cameraLabel]
+      .map((item) => normalizeCell(item))
+      .filter(Boolean);
+    const candidateTokens = [...new Set(candidates.flatMap((item) => tokenizeLabel(item)))];
+    const candidateNormalized = candidates.map((item) => normalizeDeviceLabel(item)).filter(Boolean);
+    const scored = audios.map((item) => {
+      const label = normalizeCell(item.label);
+      const normalizedLabel = normalizeDeviceLabel(label);
+      const labelTokens = tokenizeLabel(label);
+      let score = 0;
+      if (normalizedLabel && candidateNormalized.some((source) => normalizedLabel.includes(source) || source.includes(normalizedLabel))) {
+        score += 100;
+      }
+      score += labelTokens.filter((token) => candidateTokens.includes(token)).length * 20;
+      return { deviceId: item.deviceId, label, score };
+    }).sort((left, right) => right.score - left.score);
+    const best = scored[0];
+    return best?.score > 0
+      ? { deviceId: best.deviceId, label: best.label, confidence: Math.min(1, best.score / 100) }
+      : { deviceId: audios[0].deviceId, label: normalizeCell(audios[0].label), confidence: 0.2 };
+  };
+
+  const stopMediaRecorder = (recorder) => {
+    if (!recorder || recorder.state === "inactive") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        recorder.removeEventListener("stop", onStop);
+        reject(new Error("Timeout durante l'arresto di MediaRecorder."));
+      }, 10000);
+      const onStop = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+      recorder.addEventListener("stop", onStop, { once: true });
+      try {
+        recorder.stop();
+      } catch (error) {
+        clearTimeout(timeout);
+        recorder.removeEventListener("stop", onStop);
+        reject(error);
+      }
+    });
+  };
+
+  const startElectronMediaCapture = async (payload) => {
+    const api = getElectronWebcamRecorder();
+    if (!api) throw new Error("Registrazione MediaRecorder Electron non disponibile.");
+    if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices?.enumerateDevices) {
+      throw new Error("Acquisizione webcam e microfono non supportata in questo runtime.");
+    }
+    if (typeof window.MediaRecorder !== "function") {
+      throw new Error("MediaRecorder non disponibile in questo runtime Electron.");
+    }
+
+    const warmupStream = await getUserMediaWithTimeout({ video: true, audio: true });
+    warmupStream.getTracks().forEach((track) => track.stop());
+
+    const cameraMatch = await findMatchingVideoDevice(payload.cameraName, payload.label);
+    if (!cameraMatch.deviceId || cameraMatch.confidence <= 0.2) {
+      throw new Error(`Non è stato possibile identificare con certezza la webcam selezionata: ${payload.cameraName}.`);
+    }
+    const audioMatch = await findMatchingAudioDevice(payload.cameraName, payload.label);
+    if (!audioMatch.deviceId) {
+      throw new Error(`Nessun microfono disponibile per la webcam selezionata: ${payload.cameraName}.`);
+    }
+
+    const resolution = parseResolution(payload.size);
+    const stream = await getUserMediaWithTimeout({
+      video: {
+        deviceId: { exact: cameraMatch.deviceId },
+        ...(Number(payload.fps) > 0 ? { frameRate: { ideal: Number(payload.fps) } } : {}),
+        ...(resolution ? { width: { ideal: resolution.width }, height: { ideal: resolution.height } } : {})
+      },
+      audio: {
+        deviceId: { exact: audioMatch.deviceId },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true
+      }
+    }, 10000);
+    const videoTrack = stream.getVideoTracks()[0];
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!videoTrack || !audioTrack) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("La sorgente selezionata non ha fornito entrambe le tracce video e audio.");
+    }
+
+    const Recorder = window.MediaRecorder;
+    const mimeType = [
+      "video/webm;codecs=vp8,opus",
+      "video/webm;codecs=vp9,opus",
+      "video/webm"
+    ].find((candidate) => Recorder.isTypeSupported(candidate));
+    if (!mimeType) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("MediaRecorder non supporta un formato WebM con audio.");
+    }
+
+    let sinkStarted = false;
+    let recorder = null;
+    try {
+      const sink = await api.startCapture({
+        cameraName: normalizeCell(videoTrack.label) || payload.cameraName,
+        audioDeviceName: normalizeCell(audioTrack.label) || audioMatch.label,
+        mimeType
+      });
+      if (!sink?.ok) throw new Error(sink?.error || "Impossibile inizializzare il file di registrazione.");
+      sinkStarted = true;
+
+      let resolveFirstChunk;
+      let rejectFirstChunk;
+      let firstChunkWritten = false;
+      const firstChunkPersisted = new Promise((resolve, reject) => {
+        resolveFirstChunk = resolve;
+        rejectFirstChunk = reject;
+      });
+      mediaRecorderWriteQueue = Promise.resolve();
+      mediaRecorderWriteError = null;
+      recorder = new Recorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 4000000,
+        audioBitsPerSecond: 128000
+      });
+      mediaRecorderInstance = recorder;
+      mediaRecorderStream = stream;
+      recorder.addEventListener("dataavailable", (event) => {
+        if (!event.data?.size) return;
+        mediaRecorderWriteQueue = mediaRecorderWriteQueue.then(async () => {
+          if (mediaRecorderWriteError) throw mediaRecorderWriteError;
+          const result = await api.writeChunk(await event.data.arrayBuffer());
+          if (!result?.ok) throw new Error(result?.error || "Scrittura chunk MediaRecorder non riuscita.");
+          if (!firstChunkWritten) {
+            firstChunkWritten = true;
+            resolveFirstChunk();
+          }
+        }).catch((error) => {
+          mediaRecorderWriteError = error;
+          rejectFirstChunk(error);
+          if (recorder.state !== "inactive") {
+            try { recorder.stop(); } catch (_) {}
+          }
+        });
+      });
+      recorder.addEventListener("error", (event) => {
+        const error = new Error(event.error?.message || "MediaRecorder ha segnalato un errore.");
+        mediaRecorderWriteError = error;
+        rejectFirstChunk(error);
+      });
+      recorder.start(500);
+      mediaRecorderStartedAt = Date.now();
+
+      let firstChunkTimeout;
+      try {
+        await Promise.race([
+          firstChunkPersisted,
+          new Promise((_, reject) => {
+            firstChunkTimeout = setTimeout(() => reject(new Error("Nessun chunk video/audio ricevuto da MediaRecorder.")), 10000);
+          })
+        ]);
+      } finally {
+        clearTimeout(firstChunkTimeout);
+      }
+      return {
+        ...sink,
+        startedAt: mediaRecorderStartedAt,
+        recordingMode: "electron-media-recorder",
+        mimeType,
+        cameraName: normalizeCell(videoTrack.label) || payload.cameraName,
+        audioDeviceName: normalizeCell(audioTrack.label) || audioMatch.label
+      };
+    } catch (error) {
+      const cleanupErrors = [];
+      try { await stopMediaRecorder(recorder); } catch (cleanupError) { cleanupErrors.push(cleanupError.message); }
+      try { await mediaRecorderWriteQueue; } catch (cleanupError) { cleanupErrors.push(cleanupError.message); }
+      stream.getTracks().forEach((track) => track.stop());
+      if (sinkStarted) {
+        try {
+          const result = await api.cancelCapture();
+          if (!result?.ok) throw new Error(result?.error || "Annullamento del file incompleto non riuscito.");
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError.message);
+        }
+      }
+      mediaRecorderInstance = null;
+      mediaRecorderStream = null;
+      mediaRecorderStartedAt = 0;
+      mediaRecorderWriteError = null;
+      if (cleanupErrors.length) {
+        throw new Error(`${error.message} Pulizia registrazione incompleta: ${cleanupErrors.join("; ")}`);
+      }
+      throw error;
+    }
+  };
+
+  const stopElectronMediaCapture = async () => {
+    const api = getElectronWebcamRecorder();
+    if (!api) throw new Error("Registrazione MediaRecorder Electron non disponibile.");
+    const recorder = mediaRecorderInstance;
+    try {
+      await stopMediaRecorder(recorder);
+      await mediaRecorderWriteQueue;
+      const writeError = mediaRecorderWriteError;
+      const result = await api.stopCapture();
+      if (!result?.ok) throw new Error(result?.error || "Finalizzazione MP4 non riuscita.");
+      if (writeError) throw new Error(`Errore scrittura chunk: ${writeError.message}`);
+      return result;
+    } finally {
+      mediaRecorderStream?.getTracks().forEach((track) => track.stop());
+      mediaRecorderInstance = null;
+      mediaRecorderStream = null;
+      mediaRecorderStartedAt = 0;
+      mediaRecorderWriteError = null;
+    }
+  };
+
   const startLocalPreview = async (payload) => {
     if (!webcamPreviewNode || !navigator.mediaDevices?.getUserMedia) {
       throw new Error("Anteprima webcam non supportata in questo browser/runtime.");
@@ -658,8 +894,14 @@
 
   const syncState = async () => {
     const state = await fetchJson("/api/userform/pagina05/state");
+    const recorderApi = window.electronAPI?.webcamRecorder;
+    if (typeof recorderApi?.getState === "function") {
+      const mediaState = await recorderApi.getState();
+      if (!mediaState?.ok) throw new Error(mediaState?.error || "Impossibile leggere lo stato MediaRecorder.");
+      state.recording = mediaState.recording;
+    }
     recording = Boolean(state?.recording?.recording);
-    recordingStartedAt = Number(state?.recording?.startedAt || 0);
+    recordingStartedAt = Number(mediaRecorderStartedAt || state?.recording?.startedAt || 0);
     vlcRunning = Boolean(state?.liveVlc?.alive);
     if (recChip) recChip.textContent = recording ? "REC: ON" : "REC: OFF";
     if (vlcChip) vlcChip.textContent = vlcRunning ? "VLC: ON" : "VLC: OFF";
@@ -945,19 +1187,24 @@
       }
       const payload = selectedProfilePayload();
       suspendPreviewForRecording();
-      const out = await fetchJson("/api/userform/pagina05/recording/start", {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
+      const out = getElectronWebcamRecorder()
+        ? await startElectronMediaCapture(payload)
+        : await fetchJson("/api/userform/pagina05/recording/start", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
       recording = true;
       recordingStartedAt = Number(out?.startedAt || Date.now());
       if (recChip) recChip.textContent = "REC: ON";
       startRecordingCounterTimer();
       await refreshRecList();
-      const modeText = out.recordingMode === "native-then-mp4"
-        ? "nativo con conversione automatica in MP4 allo stop"
-        : "MP4 diretto";
-      setStatus(`Registrazione avviata (${modeText}): ${out.fileName}. Destinazione: ${out.recordingDir || out.targetFilePath || "cartella VSC_WEBCAM"}`);
+      const modeText = out.recordingMode === "electron-media-recorder"
+        ? "Electron MediaRecorder, conversione verificata in MP4 allo stop"
+        : out.recordingMode === "native-then-mp4"
+          ? "nativo con conversione automatica in MP4 allo stop"
+          : "MP4 diretto";
+      const audioText = out.audioDeviceName ? ` Audio: ${out.audioDeviceName}.` : "";
+      setStatus(`Registrazione avviata (${modeText}): ${out.fileName}.${audioText} Destinazione: ${out.recordingDir || out.targetFilePath || "cartella VSC_WEBCAM"}`);
     } catch (error) {
       const state = await syncState().catch(() => null);
       if (!state?.recording?.recording) await resumePreviewAfterRecording().catch(() => null);
@@ -968,10 +1215,12 @@
 
   document.getElementById("btn-rec-stop-05")?.addEventListener("click", async () => {
     try {
-      const out = await fetchJson("/api/userform/pagina05/recording/stop", {
-        method: "POST",
-        body: JSON.stringify({})
-      });
+      const out = getElectronWebcamRecorder()
+        ? await stopElectronMediaCapture()
+        : await fetchJson("/api/userform/pagina05/recording/stop", {
+            method: "POST",
+            body: JSON.stringify({})
+          });
       recording = false;
       stopRecordingCounterTimer();
       if (recChip) recChip.textContent = "REC: OFF";
@@ -986,8 +1235,11 @@
         renderRecordingCounter({ elapsedMs, sizeBytes: Number(out.fileSizeBytes || 0), live: false });
         recordingStartedAt = 0;
         const verifyNote = out.verificationNote ? ` ${out.verificationNote}` : "";
-        if (out.conversion?.ok && out.fileVerified) {
-          setStatus(`Registrazione terminata. Convertito e salvato in MP4: ${savedName}${sizeKb} in ${finalPath}.${verifyNote}`);
+        const durationNote = out.durationVerified
+          ? ` Durata misurata: ${formatRecordingElapsed(Number(out.mediaDurationMs || 0))}; timer ripresa: ${formatRecordingElapsed(elapsedMs)}.`
+          : "";
+        if (out.conversion?.ok && out.fileVerified && (out.recordingMode !== "electron-media-recorder" || out.durationVerified)) {
+          setStatus(`Registrazione terminata. MP4 con audio/video verificati: ${savedName}${sizeKb} in ${finalPath}.${durationNote}${verifyNote}`);
         } else if (out.recordingMode === "direct-mp4" && out.fileVerified && out.graceful) {
           setStatus(`Registrazione terminata. File MP4 salvato: ${savedName}${sizeKb} in ${finalPath}.${verifyNote}`);
         } else if (out.recordingMode === "direct-mp4" && out.fileVerified && !out.graceful) {
@@ -1003,7 +1255,7 @@
       } else {
         recordingStartedAt = 0;
         renderRecordingCounter({ elapsedMs: 0, live: false });
-        setStatus("Nessuna registrazione FFmpeg rilevata.");
+        setStatus("Nessuna registrazione webcam attiva rilevata.");
       }
     } catch (error) {
       const state = await syncState().catch(() => null);

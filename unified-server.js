@@ -4175,8 +4175,8 @@ app.get('/api/userform/pagina05/cameras', async (req, res) => {
         const cameras = loadUserformCameraProfiles();
         const defaultCameraName = sanitizeCsvValue(systemCamera.detectedName);
         const csvDefault = cameras.find((item) => item.isDefault)?.name || '';
-        const resolvedDefault = (cameras.some((item) => item.name === defaultCameraName) ? defaultCameraName : '')
-            || csvDefault
+        const resolvedDefault = csvDefault
+            || (cameras.some((item) => item.name === defaultCameraName) ? defaultCameraName : '')
             || (cameras[0]?.name || '');
 
         return res.json({

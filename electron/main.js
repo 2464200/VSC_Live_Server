@@ -10,6 +10,8 @@ const { registerCourseProgramFileHandlers } = require('./course-program-files');
 const { createMachineUiPreferencesStore } = require('../config/machine-ui-preferences');
 const { registerUiPreferencesHandlers } = require('./ui-preferences');
 const { createWebcamRecorder } = require('./webcam-recorder');
+const { createWebcamMediaRecorder } = require('./webcam-media-recorder');
+const { registerWebcamRecorderIpc } = require('./webcam-recorder-ipc');
 const { getLocalConfigPath } = require('../config/local-config');
 const { resolveDisplayTargetsForWindows, buildDisplayLayoutConfig, buildElectronAppConfig } = require('./display-manager');
 const {
@@ -63,6 +65,10 @@ let electronVideoPlayerState = {
   lastEvent: 'idle'
 };
 const webcamRecorder = createWebcamRecorder({
+  recordingDir: projectConfig.userformRecordingsDir,
+  ffmpegCandidates: projectConfig.ffmpegCandidates
+});
+const webcamMediaRecorder = createWebcamMediaRecorder({
   recordingDir: projectConfig.userformRecordingsDir,
   ffmpegCandidates: projectConfig.ffmpegCandidates
 });
@@ -1485,7 +1491,10 @@ function startElectronControlServer() {
       }
 
       if (req.method === 'GET' && requestUrl.pathname === '/webcam-recorder/state') {
-        sendElectronControlJson(res, 200, webcamRecorder.getState());
+        const legacyState = webcamRecorder.getState();
+        const mediaState = webcamMediaRecorder.getState();
+        const recording = mediaState.recording?.recording ? mediaState.recording : legacyState.recording;
+        sendElectronControlJson(res, 200, { ...legacyState, recording, mediaRecording: mediaState.recording });
         return;
       }
 
@@ -1789,6 +1798,8 @@ registerUiPreferencesHandlers({
   }
 });
 
+registerWebcamRecorderIpc({ ipcMain, recorder: webcamMediaRecorder });
+
 ipcMain.handle('bordero-file-picker:pick-directory', async () => {
   try {
     const { dialog } = require('electron');
@@ -1839,7 +1850,10 @@ app.on('before-quit', (event) => {
   if (isShuttingDown) return;
   event.preventDefault();
   isShuttingDown = true;
-  webcamRecorder.stopForShutdown().finally(() => app.quit());
+  Promise.all([
+    webcamRecorder.stopForShutdown(),
+    webcamMediaRecorder.stopForShutdown()
+  ]).finally(() => app.quit());
 });
 
 function runShutdownScript() {
@@ -1886,7 +1900,10 @@ ipcMain.handle('bordero-app:shutdown', async () => {
   isShuttingDown = true;
   app.isQuitting = true;
 
-  await webcamRecorder.stopForShutdown();
+  await Promise.all([
+    webcamRecorder.stopForShutdown(),
+    webcamMediaRecorder.stopForShutdown()
+  ]);
 
   // Ferma i server (locali e avviati dal task di startup) e consolida i CSV prima di chiudere.
   await runShutdownScript();

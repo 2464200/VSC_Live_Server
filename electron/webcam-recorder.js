@@ -42,7 +42,49 @@ function waitForExit(child, timeoutMs) {
   });
 }
 
-function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
+function tokenizeDeviceName(value) {
+  const ignoredTokens = new Set(['audio', 'camera', 'device', 'microfono', 'microphone', 'usb', 'webcam']);
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+    ?.filter((token) => token.length >= 3 && !ignoredTokens.has(token)) || [];
+}
+
+function parseDshowAudioDeviceNames(output) {
+  return [...String(output ?? '').matchAll(/"([^"\r\n]+)"\s+\(audio\)/gi)]
+    .map((match) => sanitize(match[1]))
+    .filter(Boolean);
+}
+
+function chooseAudioDevice(audioDevices, cameraNames) {
+  const cameraTokens = [...new Set(cameraNames.flatMap(tokenizeDeviceName))];
+  if (!cameraTokens.length) return audioDevices[0] || '';
+
+  const scoredDevices = audioDevices.map((deviceName) => {
+    const audioTokens = tokenizeDeviceName(deviceName);
+    return {
+      deviceName,
+      score: audioTokens.filter((token) => cameraTokens.includes(token)).length
+    };
+  }).sort((left, right) => right.score - left.score);
+
+  return scoredDevices[0]?.score > 0
+    ? scoredDevices[0].deviceName
+    : (audioDevices[0] || '');
+}
+
+function escapeDshowDeviceName(value) {
+  return sanitize(value).replace(/:/g, '\\:');
+}
+
+function createWebcamRecorder({
+  recordingDir,
+  ffmpegCandidates = [],
+  spawnProcess = spawn,
+  runFile = execFileAsync
+} = {}) {
   const outputDir = path.resolve(String(recordingDir || ''));
   let active = null;
   let operation = null;
@@ -63,6 +105,8 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
       filePath: active?.sourceFilePath || '',
       sourceFilePath: active?.sourceFilePath || '',
       targetFilePath: active?.targetFilePath || '',
+      cameraName: active?.cameraName || '',
+      audioDeviceName: active?.audioDeviceName || '',
       recordingMode: active ? 'native-then-mp4' : '',
       error: lastError
     }
@@ -83,6 +127,25 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
     const cameraName = sanitize(payload.cameraName);
     if (!cameraName) throw new Error('Seleziona una webcam prima di avviare la registrazione.');
 
+    let deviceOutput = '';
+    try {
+      const { stderr = '', stdout = '' } = await runFile(ffmpegPath, [
+        '-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'
+      ], { windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024 });
+      deviceOutput = `${stderr}\n${stdout}`;
+    } catch (error) {
+      deviceOutput = `${error?.stderr || ''}\n${error?.stdout || ''}`;
+      if (!deviceOutput.trim()) {
+        throw new Error(`Impossibile elencare i microfoni DirectShow: ${error?.message || String(error)}`);
+      }
+    }
+
+    const audioDevices = parseDshowAudioDeviceNames(deviceOutput);
+    if (!audioDevices.length) {
+      throw new Error('Nessun microfono DirectShow disponibile: la registrazione audio/video non è stata avviata.');
+    }
+    const audioDeviceName = chooseAudioDevice(audioDevices, [cameraName, payload.label]);
+
     fs.mkdirSync(outputDir, { recursive: true });
     const timestamp = formatTimestamp();
     const uniqueTimestamp = `${timestamp}-${process.pid}`;
@@ -91,19 +154,29 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
     const sourceFilePath = path.join(outputDir, sourceFileName);
     const targetFilePath = path.join(outputDir, targetFileName);
     const fps = sanitize(payload.fps);
-    const args = ['-hide_banner', '-loglevel', 'info', '-stats_period', '0.5', '-y', '-f', 'dshow', '-rtbufsize', '64M'];
+    const args = [
+      '-hide_banner', '-loglevel', 'info', '-stats_period', '0.5', '-y',
+      '-f', 'dshow', '-rtbufsize', '64M',
+      '-use_wallclock_as_timestamps', '1',
+      '-use_video_device_timestamps', 'false'
+    ];
     if (/^\d{1,3}$/.test(fps)) args.push('-framerate', fps);
     args.push(
-      '-i', `video=${cameraName}`,
-      '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+      '-i', `video=${escapeDshowDeviceName(cameraName)}:audio=${escapeDshowDeviceName(audioDeviceName)}`,
+      '-map', '0:v:0', '-map', '0:a:0',
+      '-fps_mode:v', 'vfr',
+      '-af', 'aresample=async=1000:first_pts=0',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k',
       '-f', 'matroska', sourceFilePath
     );
 
     lastError = '';
+    const startedAt = Date.now();
     operation = 'starting';
     let child;
     try {
-      child = spawn(ffmpegPath, args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+      child = spawnProcess(ffmpegPath, args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
     } catch (error) {
       operation = null;
       throw error;
@@ -111,11 +184,13 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
 
     const recording = {
       child,
-      startedAt: Date.now(),
+      startedAt,
       sourceFileName,
       sourceFilePath,
       targetFileName,
       targetFilePath,
+      cameraName,
+      audioDeviceName,
       stderr: '',
       firstFrame: false,
       startError: null
@@ -193,6 +268,8 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
       sourceFilePath,
       targetFileName,
       targetFilePath,
+      cameraName,
+      audioDeviceName,
       recordingDir: outputDir
     };
   };
@@ -232,17 +309,18 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
       const temporaryMp4 = `${recording.targetFilePath}.partial`;
       try { fs.rmSync(temporaryMp4, { force: true }); } catch (_) {}
       try {
-        await execFileAsync(resolveFfmpeg(), [
+        await runFile(resolveFfmpeg(), [
           '-hide_banner', '-loglevel', 'error', '-y',
           '-i', recording.sourceFilePath,
-          '-map', '0:v:0', '-c:v', 'copy', '-movflags', '+faststart', '-f', 'mp4', temporaryMp4
+          '-map', '0:v:0', '-map', '0:a:0',
+          '-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart', '-f', 'mp4', temporaryMp4
         ], { windowsHide: true, timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
         if (!fs.existsSync(temporaryMp4) || fs.statSync(temporaryMp4).size < 1024) {
           throw new Error('FFmpeg non ha creato un file MP4 valido.');
         }
-        await execFileAsync(resolveFfmpeg(), [
+        await runFile(resolveFfmpeg(), [
           '-hide_banner', '-v', 'error', '-i', temporaryMp4,
-          '-map', '0:v:0', '-f', 'null', '-'
+          '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'
         ], { windowsHide: true, timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
         fs.renameSync(temporaryMp4, recording.targetFilePath);
       } catch (error) {
@@ -268,6 +346,8 @@ function createWebcamRecorder({ recordingDir, ffmpegCandidates = [] } = {}) {
         fileSizeBytes: stats.size,
         graceful: graceful && recording.child.exitCode === 0,
         conversion: { ok: true, verified: true, method: 'remux-h264' },
+        cameraName: recording.cameraName,
+        audioDeviceName: recording.audioDeviceName,
         recordingDir: outputDir
       };
     } catch (error) {
