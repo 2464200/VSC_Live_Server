@@ -3,7 +3,7 @@ USB Camera,yuyv422,1920x1080,30,Luca - USB Camera,usb-camera,0,1,2026-12-27T18:3
 HP Display Camera,mjpeg,1280x720,30,Luca - Monitor HP,hp-display-camera,0,1,2026-12-27T18:35:10.788Z,preview,preview-active,0,1280x720,30,mjpeg,
 Fotocamera frontale,yuyv422,640x360,30,Luca - Elitebook ERRORE,fotocamera-frontale,0,1,2026-12-27T18:35:16.405Z,preview,preview-active,0,640x360,30,yuyv422,
 HP HD Camera,yuyv422,1280x720,30,Luca - Elitebook,hp-hd-camera,0,1,2026-12-29T17:34:56.177Z,preview,detected-capabilities,0,1280x720,30,yuyv422,Profilo auto-aggiornato da FFmpeg (2026-12-29T17:45:11.244Z)
-GRANDSTREAM GUV3100,mjpeg,1920x1080,30,Luca - GrandStream ERRORE,grandstream-guv3100,1,1,2026-12-29T19:31:22.775Z,recording,not-active,0,1920x1080,30,mjpeg,
+GRANDSTREAM GUV3100,mjpeg,1920x1080,30,Luca - GrandStream ERRORE,grandstream-guv3100,1,1,2026-12-29T19:33:49.094Z,preview,bootstrap-preview,0,1920x1080,30,mjpeg,
 OBS Virtual Camera,yuyv420,1280x720,30,Luca - software,obs-virtual-camera,0,1,2026-12-27T22:22:16.238Z,preview,preview-active,0,1280x720,30,yuyv420,
 HP IR Camera,,,,Luca - ??? ERRORE,hp-ir-camera,0,1,2026-08-11T22:55:11.610Z,preview,bootstrap-preview,0,,,,
 Trust Webcam,yuyv422,640x480,30,Daniele - (Videocamera vecchia) USB TRUST,trust-webcam,0,1,2026-08-07T23:01:51.998Z,preview,preview-active,0,640x480,30,yuyv422,
