@@ -4151,14 +4151,15 @@ class BorderoTableManager {
 
     if (completed.length === 0) {
       Toast.warning('Nessun brano eseguito da esportare');
-      return;
+      return true;
     }
 
     try {
+      if (!(await window.SiaeDialog.askPassword())) return false;
       const siaeModel = await window.SiaeDialog.chooseModel();
-      if (!siaeModel) return;
+      if (!siaeModel) return false;
       const order = await window.SiaeDialog.chooseOrder();
-      if (!order) return;
+      if (!order) return false;
       const includeDuration = siaeModel === '107/C';
       const exportCandidates = [
         'http://localhost:5500/api/bordero/export-siae',
@@ -4203,9 +4204,11 @@ class BorderoTableManager {
 
       logger.info(`Esportati ${result.count || completed.length} brani in formato SIAE`, result);
       Toast.success(`✓ File SIAE generato in C:\\VSC_SIAE\\: ${result.fileName}`);
+      return true;
     } catch (error) {
       logger.error('Errore export SIAE Bordero', error);
       Toast.error(error.message || 'Errore durante export SIAE');
+      return false;
     }
   }
 
@@ -4243,7 +4246,7 @@ class BorderoTableManager {
   /**
    * Termina la serata corrente e archivia (salva cronologia)
    */
-  finishSerata() {
+  async finishSerata() {
     if (confirm('Vuoi terminare e archiviare questa serata?')) {
       const serataData = {
         dj: this.serata.dj || 'Unknown',
@@ -4252,11 +4255,13 @@ class BorderoTableManager {
         evento: this.serata.evento || 'Event',
       };
 
+      // Esporta SIAE prima del reset: senza file si procede solo su conferma esplicita
+      if (!(await this.exportSerataToSIAE()) && !(await window.SiaeDialog.confirmFinishWithoutFile())) {
+        return;
+      }
+
       // Archivia
       dataLoader.archiveCurrentSerata(serataData, this.allBrani);
-
-      // Esporta SIAE
-      this.exportSerataToSIAE();
 
       // RESET: riporta tutti i brani eseguiti al loro stato disponibile
       try {

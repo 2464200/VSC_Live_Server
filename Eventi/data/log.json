@@ -222,5 +222,26 @@
     "timestamp": "2026-11-05T01:14:10.213Z",
     "dj": null,
     "actorDj": "DJ Lucas Berry"
+  },
+  {
+    "id": "008",
+    "stato": "prenotato",
+    "timestamp": "2026-12-29T23:36:33.169Z",
+    "dj": "DJ Lucas Berry",
+    "actorDj": "DJ Lucas Berry"
+  },
+  {
+    "id": "008",
+    "stato": "eseguito",
+    "timestamp": "2026-12-29T23:37:02.700Z",
+    "dj": "DJ Lucas Berry",
+    "actorDj": "DJ Lucas Berry"
+  },
+  {
+    "id": "008",
+    "stato": "disponibile",
+    "timestamp": "2026-12-29T23:38:02.290Z",
+    "dj": null,
+    "actorDj": "DJ Lucas Berry"
   }
 ]

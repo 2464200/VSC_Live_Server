@@ -115,7 +115,7 @@ test('Borderò invia il modello scelto e non esporta dopo Annulla', async () => 
   const context = {
     window: {
       location: { origin: 'http://localhost:5500' },
-      SiaeDialog: { chooseModel: async () => '107/SM', chooseOrder: async () => 'alfabetico' }
+      SiaeDialog: { askPassword: async () => true, chooseModel: async () => '107/SM', chooseOrder: async () => 'alfabetico' }
     },
     fetch: async (url, options) => {
       requests.push(JSON.parse(options.body));
@@ -144,4 +144,61 @@ test('Borderò invia il modello scelto e non esporta dopo Annulla', async () => 
   context.window.SiaeDialog.chooseOrder = async () => null;
   await manager.exportSerataToSIAE();
   assert.equal(requests.length, 1);
+
+  context.window.SiaeDialog.askPassword = async () => false;
+  context.window.SiaeDialog.chooseModel = async () => assert.fail('modello chiesto senza password');
+  assert.equal(await manager.exportSerataToSIAE(), false);
+  assert.equal(requests.length, 1);
+});
+
+test('La password errata non conferma; quella corretta sì', async (t) => {
+  const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function (value) {
+    this.returnValue = value;
+    this.dispatchEvent(new window.Event('close'));
+  };
+  window.SYSTEM_PASSWORD = 'segreta';
+  window.eval(read('Bordero/js/siae-dialog.js'));
+  const submit = () => {
+    const event = new window.Event('submit', { cancelable: true });
+    window.document.querySelector('form').dispatchEvent(event);
+    return !event.defaultPrevented;
+  };
+
+  const accepted = window.SiaeDialog.askPassword();
+  const input = window.document.querySelector('input[type=password]');
+  input.value = 'errata';
+  assert.equal(submit(), false);
+  assert.equal(window.document.querySelector('.siae-choice-error').hidden, false);
+  input.value = 'segreta';
+  assert.equal(submit(), true);
+  window.document.querySelector('dialog').close('ok');
+  assert.equal(await accepted, true);
+
+  const cancelled = window.SiaeDialog.askPassword();
+  window.document.querySelector('.siae-choice-cancel').click();
+  assert.equal(await cancelled, false);
+});
+
+test('Termina serata non azzera i brani se il file SIAE non viene creato né confermato', async () => {
+  const vm = require('node:vm');
+  const script = read('Bordero/pages/bordero.js');
+  const start = script.indexOf('  async finishSerata()');
+  const end = script.indexOf('  /**\n   * UserForm', start);
+  const context = {
+    window: { SiaeDialog: { confirmFinishWithoutFile: async () => false } },
+    confirm: () => true,
+    dataLoader: { archiveCurrentSerata: () => assert.fail('serata archiviata') }
+  };
+  vm.createContext(context);
+  const Manager = vm.runInContext(`(class { ${script.slice(start, end)} })`, context);
+  const manager = new Manager();
+  manager.serata = {};
+  manager.allBrani = [{ flag: 'X' }];
+  manager.exportSerataToSIAE = async () => false;
+  await manager.finishSerata();
+  assert.equal(manager.allBrani[0].flag, 'X');
 });

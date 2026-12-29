@@ -42,6 +42,14 @@ restituisce un errore invece di creare un file con la sola intestazione quando
 non trova brani eseguiti. Per Borderò era già previsto un errore se non ci sono
 record validi.
 
+## Password
+
+Tutti i punti di creazione (Borderò «Export SIAE» e «Termina serata», Eventi DJ
+SET, Amministrazione Eventi) chiedono la password di `Eventi/public/config.js`
+prima delle scelte di modello e ordine. In «Termina serata», se il file non
+viene creato, archivio e reset avvengono solo con conferma esplicita. Il
+controllo è lato client: gli endpoint del server non verificano la password.
+
 ## Verifiche
 
 `node --test test/siae-export.test.js test/siae-dialog.test.js` esercita le funzioni delle rotte reali

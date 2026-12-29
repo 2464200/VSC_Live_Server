@@ -1,7 +1,7 @@
 (function () {
   let active = false;
 
-  function choose(title, options) {
+  function choose(title, options, password) {
     if (active) return Promise.reject(new Error('Una scelta SIAE è già aperta.'));
     if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) {
       return Promise.reject(new Error('Il browser non supporta la finestra di scelta SIAE.'));
@@ -32,6 +32,27 @@
     cancel.textContent = 'Annulla';
     actions.appendChild(cancel);
     form.append(heading, actions);
+    if (password !== undefined) {
+      const input = document.createElement('input');
+      input.type = 'password';
+      input.autocomplete = 'current-password';
+      input.setAttribute('aria-label', 'Codice di sicurezza');
+      input.placeholder = 'Codice di sicurezza';
+      const error = document.createElement('p');
+      error.className = 'siae-choice-error';
+      error.setAttribute('role', 'alert');
+      error.textContent = 'Codice errato';
+      error.hidden = true;
+      actions.before(input, error);
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => dialog.close('cancel'));
+      form.addEventListener('submit', event => {
+        if (input.value === password) return;
+        event.preventDefault();
+        error.hidden = false;
+        input.select();
+      });
+    }
     dialog.appendChild(form);
     document.body.appendChild(dialog);
 
@@ -53,6 +74,13 @@
   }
 
   window.SiaeDialog = {
+    // Stessa password di Eventi (Eventi/public/config.js).
+    askPassword: async () => await choose('Conferma: Esporta CSV per SIAE', [
+      { value: 'ok', label: 'Conferma' }
+    ], window.SYSTEM_PASSWORD || '0000') === 'ok',
+    confirmFinishWithoutFile: async () => await choose('File SIAE non creato. Terminare comunque la serata?', [
+      { value: 'finish', label: 'Termina senza file SIAE' }
+    ]) === 'finish',
     chooseModel: () => choose('Seleziona la tipologia di file SIAE da generare', [
       { value: '107/SM', label: '107/SM - Senza durata dei brani' },
       { value: '107/C', label: '107/C - Con durata dei brani' }

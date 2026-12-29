@@ -25,6 +25,20 @@
   font-size: 1.15rem;
 }
 
+.siae-choice-dialog input {
+  padding: 10px;
+  border: 1px solid #555;
+  border-radius: 5px;
+  background: #101010;
+  color: #fff;
+}
+
+.siae-choice-error {
+  margin: 0;
+  color: #ff6b6b;
+  font-size: 0.85em;
+}
+
 .siae-choice-actions button {
   padding: 10px 15px;
   border: 1px solid #555;
