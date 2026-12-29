@@ -37,6 +37,7 @@
   let recordingCounterTimer = null;
   let mediaRecorderInstance = null;
   let mediaRecorderStream = null;
+  let mediaRecorderOwnedAudioStream = null;
   let mediaRecorderWriteQueue = Promise.resolve();
   let mediaRecorderWriteError = null;
   let mediaRecorderStartedAt = 0;
@@ -525,25 +526,30 @@
       throw new Error("MediaRecorder non disponibile in questo runtime Electron.");
     }
 
-    const warmupStream = await getUserMediaWithTimeout({ video: true, audio: true });
-    warmupStream.getTracks().forEach((track) => track.stop());
+    let videoTrack = localPreviewStream?.getVideoTracks?.().find((track) => track.readyState === "live");
+    if (!videoTrack) {
+      await ensurePreviewForSelectedCamera({ silent: false });
+      videoTrack = localPreviewStream?.getVideoTracks?.().find((track) => track.readyState === "live");
+    }
+    if (!videoTrack) throw new Error("La preview non contiene una traccia video attiva della webcam selezionata.");
 
+    const warmupAudioStream = await getUserMediaWithTimeout({ video: false, audio: true });
+    warmupAudioStream.getTracks().forEach((track) => track.stop());
     const cameraMatch = await findMatchingVideoDevice(payload.cameraName, payload.label);
     if (!cameraMatch.deviceId || cameraMatch.confidence <= 0.2) {
       throw new Error(`Non è stato possibile identificare con certezza la webcam selezionata: ${payload.cameraName}.`);
+    }
+    const previewDeviceId = videoTrack.getSettings?.().deviceId || "";
+    if (previewDeviceId && previewDeviceId !== cameraMatch.deviceId) {
+      throw new Error(`La preview attiva non corrisponde alla webcam selezionata: ${payload.cameraName}.`);
     }
     const audioMatch = await findMatchingAudioDevice(payload.cameraName, payload.label);
     if (!audioMatch.deviceId) {
       throw new Error(`Nessun microfono disponibile per la webcam selezionata: ${payload.cameraName}.`);
     }
 
-    const resolution = parseResolution(payload.size);
-    const stream = await getUserMediaWithTimeout({
-      video: {
-        deviceId: { exact: cameraMatch.deviceId },
-        ...(Number(payload.fps) > 0 ? { frameRate: { ideal: Number(payload.fps) } } : {}),
-        ...(resolution ? { width: { ideal: resolution.width }, height: { ideal: resolution.height } } : {})
-      },
+    const audioStream = await getUserMediaWithTimeout({
+      video: false,
       audio: {
         deviceId: { exact: audioMatch.deviceId },
         echoCancellation: false,
@@ -551,22 +557,31 @@
         autoGainControl: true
       }
     }, 10000);
-    const videoTrack = stream.getVideoTracks()[0];
-    const audioTrack = stream.getAudioTracks()[0];
-    if (!videoTrack || !audioTrack) {
-      stream.getTracks().forEach((track) => track.stop());
-      throw new Error("La sorgente selezionata non ha fornito entrambe le tracce video e audio.");
+    const audioTrack = audioStream.getAudioTracks()[0];
+    if (!audioTrack) {
+      audioStream.getTracks().forEach((track) => track.stop());
+      throw new Error("Il microfono selezionato non ha fornito una traccia audio.");
     }
 
+    let stream;
+    try {
+      stream = new window.MediaStream([videoTrack, audioTrack]);
+    } catch (error) {
+      audioStream.getTracks().forEach((track) => track.stop());
+      throw new Error(`Impossibile combinare le tracce selezionate: ${error.message}`);
+    }
     const Recorder = window.MediaRecorder;
     const mimeType = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4;codecs=avc1,mp4a.40.2",
+      "video/mp4",
       "video/webm;codecs=vp8,opus",
       "video/webm;codecs=vp9,opus",
       "video/webm"
     ].find((candidate) => Recorder.isTypeSupported(candidate));
     if (!mimeType) {
-      stream.getTracks().forEach((track) => track.stop());
-      throw new Error("MediaRecorder non supporta un formato WebM con audio.");
+      audioStream.getTracks().forEach((track) => track.stop());
+      throw new Error("MediaRecorder non supporta un formato MP4 o WebM con audio.");
     }
 
     let sinkStarted = false;
@@ -589,6 +604,7 @@
       });
       mediaRecorderWriteQueue = Promise.resolve();
       mediaRecorderWriteError = null;
+      mediaRecorderOwnedAudioStream = audioStream;
       recorder = new Recorder(stream, {
         mimeType,
         videoBitsPerSecond: 4000000,
@@ -610,7 +626,11 @@
           mediaRecorderWriteError = error;
           rejectFirstChunk(error);
           if (recorder.state !== "inactive") {
-            try { recorder.stop(); } catch (_) {}
+            try {
+              recorder.stop();
+            } catch (stopError) {
+              mediaRecorderWriteError = new Error(`${error.message} Arresto MediaRecorder non riuscito: ${stopError.message}`);
+            }
           }
         });
       });
@@ -618,6 +638,13 @@
         const error = new Error(event.error?.message || "MediaRecorder ha segnalato un errore.");
         mediaRecorderWriteError = error;
         rejectFirstChunk(error);
+        if (recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch (stopError) {
+            mediaRecorderWriteError = new Error(`${error.message} Arresto MediaRecorder non riuscito: ${stopError.message}`);
+          }
+        }
       });
       recorder.start(500);
       mediaRecorderStartedAt = Date.now();
@@ -645,7 +672,7 @@
       const cleanupErrors = [];
       try { await stopMediaRecorder(recorder); } catch (cleanupError) { cleanupErrors.push(cleanupError.message); }
       try { await mediaRecorderWriteQueue; } catch (cleanupError) { cleanupErrors.push(cleanupError.message); }
-      stream.getTracks().forEach((track) => track.stop());
+      audioStream.getTracks().forEach((track) => track.stop());
       if (sinkStarted) {
         try {
           const result = await api.cancelCapture();
@@ -656,6 +683,7 @@
       }
       mediaRecorderInstance = null;
       mediaRecorderStream = null;
+      mediaRecorderOwnedAudioStream = null;
       mediaRecorderStartedAt = 0;
       mediaRecorderWriteError = null;
       if (cleanupErrors.length) {
@@ -678,9 +706,10 @@
       if (writeError) throw new Error(`Errore scrittura chunk: ${writeError.message}`);
       return result;
     } finally {
-      mediaRecorderStream?.getTracks().forEach((track) => track.stop());
+      mediaRecorderOwnedAudioStream?.getTracks().forEach((track) => track.stop());
       mediaRecorderInstance = null;
       mediaRecorderStream = null;
+      mediaRecorderOwnedAudioStream = null;
       mediaRecorderStartedAt = 0;
       mediaRecorderWriteError = null;
     }
@@ -1186,13 +1215,16 @@
         return;
       }
       const payload = selectedProfilePayload();
-      suspendPreviewForRecording();
-      const out = getElectronWebcamRecorder()
-        ? await startElectronMediaCapture(payload)
-        : await fetchJson("/api/userform/pagina05/recording/start", {
+      let out;
+      if (getElectronWebcamRecorder()) {
+        out = await startElectronMediaCapture(payload);
+      } else {
+        suspendPreviewForRecording();
+        out = await fetchJson("/api/userform/pagina05/recording/start", {
             method: "POST",
             body: JSON.stringify(payload)
           });
+      }
       recording = true;
       recordingStartedAt = Number(out?.startedAt || Date.now());
       if (recChip) recChip.textContent = "REC: ON";

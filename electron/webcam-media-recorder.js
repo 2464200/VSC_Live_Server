@@ -43,10 +43,16 @@ function createWebcamMediaRecorder({
     .find((candidate) => candidate && fs.existsSync(candidate)) || '';
 
   const resolveFfprobe = (ffmpegPath) => {
-    const executable = path.basename(ffmpegPath).toLowerCase();
-    const ffprobeName = executable === 'ffmpeg.exe' ? 'ffprobe.exe' : 'ffprobe';
-    const adjacent = path.join(path.dirname(ffmpegPath), ffprobeName);
-    return fs.existsSync(adjacent) ? adjacent : '';
+    const candidates = [ffmpegPath, ...ffmpegCandidates]
+      .map((candidate) => String(candidate || '').trim())
+      .filter(Boolean);
+    for (const candidate of candidates) {
+      const executable = path.basename(candidate).toLowerCase();
+      const ffprobeName = executable === 'ffmpeg.exe' ? 'ffprobe.exe' : 'ffprobe';
+      const adjacent = path.join(path.dirname(candidate), ffprobeName);
+      if (fs.existsSync(adjacent)) return adjacent;
+    }
+    return '';
   };
 
   const getState = () => ({
@@ -80,8 +86,8 @@ function createWebcamMediaRecorder({
     const mimeType = sanitize(payload.mimeType);
     if (!cameraName) throw new Error('Seleziona una webcam prima di avviare la registrazione.');
     if (!audioDeviceName) throw new Error('Seleziona un microfono prima di avviare la registrazione.');
-    if (!/^video\/webm(?:;|$)/i.test(mimeType)) {
-      throw new Error('Formato MediaRecorder non supportato: è richiesto WebM con audio.');
+    if (!/^video\/(?:webm|mp4)(?:;|$)/i.test(mimeType)) {
+      throw new Error('Formato MediaRecorder non supportato: è richiesto MP4 o WebM con audio.');
     }
 
     operation = 'starting';
@@ -90,7 +96,7 @@ function createWebcamMediaRecorder({
     try {
       fs.mkdirSync(outputDir, { recursive: true });
       const uniqueTimestamp = `${formatTimestamp()}-${process.pid}`;
-      const sourceFileName = `${uniqueTimestamp}.webm`;
+      const sourceFileName = `${uniqueTimestamp}.capture`;
       const targetFileName = `${uniqueTimestamp}.mp4`;
       sourceFilePath = path.join(outputDir, sourceFileName);
       const targetFilePath = path.join(outputDir, targetFileName);
@@ -149,13 +155,14 @@ function createWebcamMediaRecorder({
     if (!active || operation !== 'recording') {
       throw new Error('Nessuna registrazione MediaRecorder attiva.');
     }
-    if (active.writeError) throw active.writeError;
+    const recording = active;
+    if (recording.writeError) throw recording.writeError;
     const chunk = toBuffer(value);
     if (!chunk.length || chunk.length > MAX_CHUNK_BYTES) {
       throw new Error(`Dimensione chunk MediaRecorder non valida (${chunk.length} byte).`);
     }
     await new Promise((resolve, reject) => {
-      active.writeStream.write(chunk, (error) => {
+      recording.writeStream.write(chunk, (error) => {
         if (error) reject(error);
         else resolve();
       });
@@ -233,13 +240,19 @@ function createWebcamMediaRecorder({
       const ffmpegPath = resolveFfmpeg();
       const ffprobePath = resolveFfprobe(ffmpegPath);
       try { fs.rmSync(temporaryMp4, { force: true }); } catch (_) {}
+      const isRecorderMp4 = /^video\/mp4(?:;|$)/i.test(recording.mimeType);
+      const encodingArgs = isRecorderMp4
+        ? ['-c:v', 'copy', '-c:a', 'copy']
+        : [
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+            '-fps_mode:v', 'vfr',
+            '-c:a', 'aac', '-b:a', '128k'
+          ];
       await runFile(ffmpegPath, [
         '-hide_banner', '-loglevel', 'error', '-y',
         '-i', recording.sourceFilePath,
         '-map', '0:v:0', '-map', '0:a:0',
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-        '-fps_mode:v', 'vfr',
-        '-c:a', 'aac', '-b:a', '128k',
+        ...encodingArgs,
         '-movflags', '+faststart', '-f', 'mp4', temporaryMp4
       ], { windowsHide: true, timeout: STOP_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 });
 
@@ -280,7 +293,11 @@ function createWebcamMediaRecorder({
         fileVerified: true,
         fileSizeBytes: stats.size,
         durationVerified: true,
-        conversion: { ok: true, verified: true, method: 'webm-to-h264-aac-mp4' },
+        conversion: {
+          ok: true,
+          verified: true,
+          method: isRecorderMp4 ? 'mp4-remux' : 'webm-to-h264-aac-mp4'
+        },
         cameraName: recording.cameraName,
         audioDeviceName: recording.audioDeviceName,
         recordingDir: outputDir
