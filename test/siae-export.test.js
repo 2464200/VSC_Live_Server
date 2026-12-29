@@ -197,3 +197,20 @@ test('Borderò ed Eventi producono lo stesso CSV SIAE dagli stessi brani', () =>
     assert.equal(writes.at(-1).content, borderoCsv);
   }
 });
+
+test('I due percorsi applicano lo stesso ordinamento e conservano i performer espliciti', () => {
+  const songs = [
+    { id: '1', flag: 'X', brano: 'È, "brano"', autore: '', performer: 'Gruppo', durata: '03:00', timestamp: '2026-12-29T22:00:00Z' },
+    { id: '2', flag: 'X', brano: 'Alpha', autore: 'Artista', durata: '02:00', timestamp: '2026-12-29T21:00:00Z' },
+    { id: '3', flag: 'X', brano: 'Zeta', autore: 'Altro', durata: '', timestamp: '' }
+  ];
+  const log = songs.map(song => ({ id: song.id, stato: 'eseguito', timestamp: song.timestamp }));
+  const { handlers, writes } = loadHandlers(log, songs);
+  for (const order of ['alfabetico', 'cronologico']) {
+    handlers.bordero({ body: { brani: songs, evento: 'Test', model: '107/C', order } }, response());
+    const borderoCsv = writes.at(-1).content;
+    handlers.eventi({ query: { siae: '1', model: '107/C', order } }, response());
+    assert.equal(writes.at(-1).content, borderoCsv);
+    assert.match(borderoCsv, /È  brano,,,Gruppo,03:00/);
+  }
+});

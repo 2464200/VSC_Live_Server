@@ -4147,6 +4147,7 @@ class BorderoTableManager {
    */
   async exportSerataToSIAE() {
     const completed = this.allBrani.filter((brano) => this.isExecutedBrano(brano));
+    const evento = this.serata?.evento || '';
 
     if (completed.length === 0) {
       Toast.warning('Nessun brano eseguito da esportare');
@@ -4177,7 +4178,7 @@ class BorderoTableManager {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               brani: completed,
-              evento: this.serata?.evento || '',
+              evento,
               order,
               model: siaeModel,
               includeDuration

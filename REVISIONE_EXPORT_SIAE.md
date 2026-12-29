@@ -48,6 +48,8 @@ record validi.
 in un contesto isolato, senza avviare il server né scrivere file di produzione:
 
 - cinque brani sintetici per entrambi i modelli Borderò;
+- confronto del CSV Borderò/Eventi per entrambi i modelli e gli ordinamenti,
+  inclusi caratteri speciali e performer espliciti;
 - mappatura del campo storico `autore` in PERFORMER e del compositore distinto;
 - durata presente solo per 107/C e caratteri accentati;
 - nessuna scrittura quando mancano brani eseguiti in Borderò o Eventi;
@@ -69,5 +71,6 @@ corrente e non attestano la conformità ufficiale al portale SIAE.
 I dialoghi di scelta modello e ordinamento dei tre punti SIAE usano lo stesso
 stile scuro. Gli altri popup dell'applicazione non sono ancora uniformati.
 La verifica del pulsante e del file effettivo della serata dal browser rimane
-manuale. Il server già in esecuzione deve essere riavviato per caricare le
-modifiche server; il suo riavvio può avviare anche sincronizzazioni del progetto.
+manuale. Il server unificato è stato riavviato e risponde sulla porta 5500.
+Una richiesta Borderò senza brani restituisce HTTP 400 senza creare file.
+La sincronizzazione iniziale del Registro ha segnalato un lock attivo.

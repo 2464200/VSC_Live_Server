@@ -128,12 +128,18 @@ test('Borderò invia il modello scelto e non esporta dopo Annulla', async () => 
   const Manager = vm.runInContext(`(class { ${script.slice(start, end)} })`, context);
   const manager = new Manager();
   manager.allBrani = [{ flag: 'X', brano: 'Test' }];
+  manager.serata = { evento: 'Serata originale' };
   manager.isExecutedBrano = brano => brano.flag === 'X';
+  context.window.SiaeDialog.chooseModel = async () => {
+    manager.serata.evento = '';
+    return '107/SM';
+  };
   await manager.exportSerataToSIAE();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].model, '107/SM');
   assert.equal(requests[0].order, 'alfabetico');
   assert.equal(requests[0].includeDuration, false);
+  assert.equal(requests[0].evento, 'Serata originale');
 
   context.window.SiaeDialog.chooseOrder = async () => null;
   await manager.exportSerataToSIAE();
