@@ -55,7 +55,7 @@ const BORDERO_CONFIG = {
     { id: 'flag', label: 'Flag', width: '50px', sortable: false },
     { id: 'id', label: 'ID', width: '60px', sortable: true },
     { id: 'titolo', label: 'Titolo', width: '200px', sortable: true },
-    { id: 'autore', label: 'Autore', width: '150px', sortable: true },
+    { id: 'autore', label: 'Performer', width: '150px', sortable: true },
     { id: 'richieste', label: 'Richieste', width: '130px', sortable: true },
     { id: 'genere', label: 'Genere', width: '100px', sortable: true },
     { id: 'info_livello', label: 'Info Livello', width: '120px', sortable: true },

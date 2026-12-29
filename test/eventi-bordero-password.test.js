@@ -13,6 +13,8 @@ async function createHarness() {
   if (dom.window.document.readyState === 'loading') {
     await new Promise((resolve) => dom.window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
   }
+  dom.window.showListaMessage = () => {};
+  dom.window.checkServerOnline = async () => false;
   dom.window.eval(script);
   dom.window.eval('bindProtectedActionButtons();');
   return dom;

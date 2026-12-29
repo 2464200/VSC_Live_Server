@@ -35,7 +35,7 @@ const BORDERO_SEARCH_FIELD_LABELS = {
   timestamp: 'Timestamp',
   coreografia: 'Coreografia',
   brano: 'Titolo brano',
-  autore: 'Autore',
+  autore: 'Performer',
   richieste: 'Richieste',
   info_livello: 'Info Livello',
   course_week: 'Settimana',
@@ -1156,7 +1156,7 @@ class BorderoTableManager {
     // Sort buttons (esclusivi)
     this.bindSortButton('btn-sort-id', 'id', 'ID');
     this.bindSortButton('btn-sort-coreografo', 'coreografo', 'COREOGRAFO');
-    this.bindSortButton('btn-sort-autore', 'autore', 'AUTORE');
+    this.bindSortButton('btn-sort-autore', 'autore', 'PERFORMER');
     this.bindSortButton('btn-sort-richieste', 'richieste', 'RICHIESTE');
     this.setupColumnHeaderSorting();
     this.bindMoveExecutedBottomButton('btn-move-executed-bottom', 'SPOSTA IN FONDO GLI ESEGUITI');
@@ -1177,7 +1177,7 @@ class BorderoTableManager {
     this.bindFilterPopupButton('btn-filter-coreografia', 'info_livello', 'LIVELLO');
     this.bindFilterPopupButton('btn-filter-settimana', 'course_week', 'SETTIMANA');
     this.bindFilterPopupButton('btn-filter-livello', 'coreografo', 'COREOGRAFO');
-    this.bindFilterPopupButton('btn-filter-altro', 'autore', 'AUTORE');
+    this.bindFilterPopupButton('btn-filter-altro', 'autore', 'PERFORMER');
     this.bindFilterPopupButton('btn-filter-richieste', 'richieste', 'RICHIESTE');
 
     // Search
@@ -2406,7 +2406,7 @@ class BorderoTableManager {
     this.updateColumnHeaderSortState();
     this.renderTable();
 
-    Toast.info(`Ordinato per ${field} (${ascending ? 'crescente' : 'decrescente'})`);
+    Toast.info(`Ordinato per ${field === 'autore' ? 'Performer' : field} (${ascending ? 'crescente' : 'decrescente'})`);
   }
 
   moveExecutedToBottom() {
@@ -4153,14 +4153,12 @@ class BorderoTableManager {
       return;
     }
 
-    const cronologico = window.confirm(
-      'Vuoi i brani in ordine di esecuzione?\n\nPremi OK per "Cronologico", Annulla per "Alfabetico (per titolo)".'
-    );
-    const includeDuration = window.confirm(
-      'Vuoi includere la durata dei singoli brani nel file SIAE?\n\nPremi OK per includerla, Annulla per escluderla.'
-    );
-
     try {
+      const siaeModel = await window.SiaeDialog.chooseModel();
+      if (!siaeModel) return;
+      const order = await window.SiaeDialog.chooseOrder();
+      if (!order) return;
+      const includeDuration = siaeModel === '107/C';
       const exportCandidates = [
         'http://localhost:5500/api/bordero/export-siae',
         'http://127.0.0.1:5500/api/bordero/export-siae',
@@ -4180,7 +4178,8 @@ class BorderoTableManager {
             body: JSON.stringify({
               brani: completed,
               evento: this.serata?.evento || '',
-              order: cronologico ? 'cronologico' : 'alfabetico',
+              order,
+              model: siaeModel,
               includeDuration
             }),
           });

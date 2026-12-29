@@ -1,0 +1,43 @@
+.siae-choice-dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  padding: 1em;
+  border: 1px solid #555;
+  border-radius: 10px;
+  background: #1e1e1e;
+  color: #fff;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  font-family: Arial, sans-serif;
+}
+
+.siae-choice-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.siae-choice-dialog form,
+.siae-choice-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.siae-choice-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.siae-choice-actions button {
+  padding: 10px 15px;
+  border: 1px solid #555;
+  border-radius: 5px;
+  background: #3a3a3a;
+  color: #f5f5f5;
+  font-size: 0.9em;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.siae-choice-actions button.siae-choice-cancel {
+  border-color: #c62828;
+  background: linear-gradient(135deg, #c62828, #ef5350);
+  color: #fff;
+}

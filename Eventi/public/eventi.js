@@ -883,18 +883,15 @@ function bindProtectedActionButtons() {
         return;
       }
 
-      const cronologico = window.confirm(
-        'Vuoi che i dati siano ordinati per ordine di esecuzione (cronologico)?\n\nPremi OK per "Cronologico", Annulla per "Alfabetico (per titolo)".'
-      );
-
-      const orderParam = cronologico ? 'cronologico' : 'alfabetico';
-      const includeDuration = window.confirm(
-        'Vuoi includere la durata dei singoli brani nel file SIAE?\n\nPremi OK per includerla, Annulla per escluderla.'
-      );
-
       try {
+        const siaeModel = await window.SiaeDialog.chooseModel();
+        if (!siaeModel) return;
+        const orderParam = await window.SiaeDialog.chooseOrder();
+        if (!orderParam) return;
+        const includeDuration = siaeModel === '107/C';
         const durationParam = includeDuration ? '1' : '0';
-        const result = await fetchJSON(`/export-csv?siae=1&order=${orderParam}&duration=${durationParam}&ts=${Date.now()}`);
+        const modelParam = encodeURIComponent(siaeModel);
+        const result = await fetchJSON(`/export-csv?siae=1&order=${orderParam}&duration=${durationParam}&model=${modelParam}&ts=${Date.now()}`);
         if (window.showToast) showToast('CSV SIAE salvato automaticamente in C:\\VSC_SIAE: ' + (result.fileName || ''), 4000);
       } catch (error) {
         console.error('Errore export CSV SIAE:', error);

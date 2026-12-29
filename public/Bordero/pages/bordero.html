@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="../assets/css/responsive.css" />
   <link rel="stylesheet" href="bordero.css?v=20261110-quick-request-alert" />
   <link rel="stylesheet" href="coreografie-corsi.css?v=20261013-1" />
+  <link rel="stylesheet" href="../assets/css/siae-dialog.css" />
   
   <!-- XLSX Library locale per lettura file Excel -->
   <script src="../assets/lib/xlsx.min.js"></script>
@@ -41,7 +42,8 @@
   <script defer src="../js/course-archives.js?v=20261227-4"></script>
   <script defer src="../js/title-visibility-utils.js?v=20260731-1"></script>
   <script defer src="../js/video-only-brani.js"></script>
-  <script defer src="bordero.js?v=20261227-temporary-course"></script>
+  <script defer src="../js/siae-dialog.js"></script>
+  <script defer src="bordero.js?v=20261230-siae"></script>
 </head>
 
 <body>
@@ -105,6 +107,7 @@
               </div>
             </div>
           </div>
+
         </div>
         <div class="info-field">
           <label>Evento</label>
@@ -138,8 +141,8 @@
         <button id="btn-sort-coreografo" class="btn btn-sort" title="Ordina per coreografo">
           ORDINA PER COREOGRAFO
         </button>
-        <button id="btn-sort-autore" class="btn btn-sort" title="Ordina per autore">
-          ORDINA PER AUTORE
+        <button id="btn-sort-autore" class="btn btn-sort" title="Ordina per performer">
+          ORDINA PER PERFORMER
         </button>
         <button id="btn-sort-richieste" class="btn btn-sort" title="Ordina per richieste">
           ORDINA PER RICHIESTE
@@ -175,8 +178,8 @@
         <button id="btn-filter-livello" class="btn btn-filter btn-filter-orange" title="Filtra per coreografo">
           COREOGRAFO
         </button>
-        <button id="btn-filter-altro" class="btn btn-filter btn-filter-yellow" title="Filtra per autore">
-          AUTORE
+        <button id="btn-filter-altro" class="btn btn-filter btn-filter-yellow" title="Filtra per performer">
+          PERFORMER
         </button>
         <button id="btn-filter-richieste" class="btn btn-filter btn-filter-blue" title="Filtra per richieste">
           RICHIESTE
@@ -208,7 +211,7 @@
             class="search-input" 
             placeholder="🔍 Cerca in tutti i campi del tabellone e del database..."
           />
-          <div id="search-fields-info" class="search-fields-info" style="margin-top:6px; color:#666; font-size:0.9em;">Campi cercati: Flag, NEXT, ID, Timestamp, Coreografia, Titolo brano, Autore, Richieste, Info Livello, Settimana, Info Coreo 1, Info Coreo 2, Coreografo, Collaboratori, VideoClip, Durata, Nome, Genere, Studiate, Descrizione Coreo, Colonna 1, Colonna 2</div>
+          <div id="search-fields-info" class="search-fields-info" style="margin-top:6px; color:#666; font-size:0.9em;">Campi cercati: Flag, NEXT, ID, Timestamp, Coreografia, Titolo brano, Performer, Richieste, Info Livello, Settimana, Info Coreo 1, Info Coreo 2, Coreografo, Collaboratori, VideoClip, Durata, Nome, Genere, Studiate, Descrizione Coreo, Colonna 1, Colonna 2</div>
         </div>
         <div class="search-actions-row">
           <div class="search-actions">
@@ -375,7 +378,7 @@
               <th class="col-id" data-col="id">ID</th>
               <th class="col-timestamp" data-col="timestamp">Timestamp</th>
               <th class="col-coreografia" data-col="coreografia">Coreografia</th>
-              <th class="col-autore" data-col="autore">Autore</th>
+              <th class="col-autore" data-col="autore">Performer</th>
               <th class="col-titolo-brano" data-col="brano">Titolo brano</th>
               <th class="col-richieste" data-col="richieste">Richieste</th>
               <th class="col-livello" data-col="info_livello">Info Livello</th>

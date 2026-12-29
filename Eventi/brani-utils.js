@@ -173,6 +173,8 @@ function parseCsvRows(csvPath, sourceName, options = {}) {
     const brano = cols[branoIndex];
     const autore = cols[autoreIndex];
     const compositore = compositoreIndex !== undefined ? cols[compositoreIndex] : '';
+    const performerIndex = findColumn('performer', 'performers', 'artista', 'artist', 'cantante', 'gruppo');
+    const performer = performerIndex !== undefined ? cols[performerIndex] : '';
     const durata = durataIndex !== undefined ? cols[durataIndex] : '';
     const richieste = richiesteIndex !== undefined ? cols[richiesteIndex] : '';
 
@@ -197,6 +199,7 @@ function parseCsvRows(csvPath, sourceName, options = {}) {
       brano: brano || '',
       autore: autore || '',
       compositore: compositore || '',
+      ...(performer ? { performer } : {}),
       durata: durata || '',
       richieste: richieste || '',
       _source: sourceName
@@ -217,6 +220,7 @@ function loadBraniFromSources() {
     brano: item.brano,
     autore: item.autore,
     compositore: item.compositore || '',
+    ...(item.performer ? { performer: item.performer } : {}),
     durata: item.durata || '',
     richieste: item.richieste || ''
   }));

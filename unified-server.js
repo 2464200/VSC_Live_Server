@@ -24,6 +24,7 @@ const { projectConfig } = require('./config/config');
 const { createChoreoProgramFileStore } = require('./Bordero/server/choreo-program-files');
 const { createChoreoProgramFileRouter } = require('./Bordero/server/choreo-program-file-routes');
 const { createDjPreselectionExportHandler } = require('./Bordero/server/dj-preselezione-export');
+const { normalizeSiaeModel, getSiaePerformer, formatSiaeField, buildSiaeCsv, sortSiaeRecords } = require('./Bordero/server/siae-export');
 const { getLocalConfigPath } = require('./config/local-config');
 const { createMachineUiPreferencesStore } = require('./config/machine-ui-preferences');
 const { createUiPreferencesRouter } = require('./Bordero/server/ui-preferences-routes');
@@ -473,14 +474,6 @@ function readActiveMusicArchiveConfig() {
 
 function escapeCsvField(value = '') {
     return `"${String(value ?? '').replace(/"/g, '""')}"`;
-}
-
-function formatSiaeField(value = '') {
-    return String(value ?? '')
-        .replace(/[\r\n]+/g, ' ')
-        .replace(/,/g, ' ')
-        .replace(/"/g, '')
-        .trim();
 }
 
 function writeMusicArchiveIndexCsv(rootPath, files, scannedAt = Date.now()) {
@@ -4826,15 +4819,17 @@ app.post('/api/bordero/export-siae', (req, res) => {
         const brani = Array.isArray(req.body?.brani) ? req.body.brani : [];
         const evento = sanitizeSiaeEventName(req.body?.evento || req.body?.eventName || '');
         const order = String(req.body?.order || 'alfabetico').trim().toLowerCase();
-        const includeDuration = req.body?.includeDuration === true;
+        const siaeModel = normalizeSiaeModel(req.body?.model, req.body?.includeDuration === true);
         const completed = brani
             .filter(item => String(item?.flag || '').trim().toUpperCase() === 'X')
             .map(item => {
                 const titolo = String(item?.brano || item?.song || item?.titolo || '').replace(/"/g, '').trim();
                 const autore = String(item?.autore || '').replace(/"/g, '').trim();
+                const compositore = String(item?.compositore || '').replace(/"/g, '').trim();
+                const performer = getSiaePerformer(item);
                 const durata = String(item?.durata || item?.duration || '').replace(/"/g, '').trim();
                 const timestamp = item?.timestamp ? new Date(item.timestamp).getTime() : Number.NaN;
-                return { titolo, autore, durata, timestamp, originalIndex: Number(item?.originalIndex) || 0 };
+                return { titolo, autore, compositore, performer, durata, timestamp, originalIndex: Number(item?.originalIndex) || 0 };
             })
             .filter(item => item.titolo || item.autore);
 
@@ -4842,18 +4837,9 @@ app.post('/api/bordero/export-siae', (req, res) => {
             return res.status(400).json({ error: 'Nessun record valido da esportare.' });
         }
 
-        if (order === 'cronologico' || order === 'chronological') {
-            completed.sort((left, right) => {
-                const leftTime = Number.isNaN(left.timestamp) ? Number.POSITIVE_INFINITY : left.timestamp;
-                const rightTime = Number.isNaN(right.timestamp) ? Number.POSITIVE_INFINITY : right.timestamp;
-                return leftTime - rightTime || left.originalIndex - right.originalIndex;
-            });
-        } else {
-            completed.sort((left, right) => left.titolo.localeCompare(right.titolo, 'it', { sensitivity: 'base' }));
-        }
+        sortSiaeRecords(completed, order);
 
-        const rows = completed.map(item => [item.titolo, item.autore, '', '', includeDuration ? item.durata : ''].map(formatSiaeField).join(','));
-        const csvContent = ['Titolo,Autore,Compositore,Performer,Durata', ...rows].join('\r\n');
+        const csvContent = buildSiaeCsv(completed, siaeModel);
 
         const now = new Date();
         const gg = String(now.getDate()).padStart(2, '0');
@@ -4868,13 +4854,14 @@ app.post('/api/bordero/export-siae', (req, res) => {
         const filePath = getSiaeExportPath(fileName);
 
         // Match the VBA export semantics: UTF-8 text file with SIAE header and CRLF rows.
-        fs.writeFileSync(filePath, '\uFEFF' + csvContent, 'utf8');
+        fs.writeFileSync(filePath, csvContent, 'utf8');
 
         return res.json({
             ok: true,
             count: completed.length,
             fileName,
             filePath,
+            model: siaeModel,
             downloadUrl: `/api/bordero/download-siae/${encodeURIComponent(fileName)}?t=${Date.now()}`,
         });
     } catch (error) {
@@ -5496,7 +5483,7 @@ function getBraniDetails(id, braniJson, extraCsvPath) {
             titolo: brano.brano || brano.titolo || '',
             autore: brano.autore || '',
             compositore: brano.compositore || '',
-            performer: '',
+            performer: getSiaePerformer({ ...brano, autore: '' }),
             durata: brano.durata || ''
         };
     }
@@ -5506,6 +5493,8 @@ function getBraniDetails(id, braniJson, extraCsvPath) {
         const extraContent = fs.readFileSync(extraCsvPath, 'utf-8');
         const extraLines = extraContent.replace(/\r/g, '').split('\n').filter(line => line.trim());
         const delimiter = detectCsvDelimiter(extraLines[0] || extraLines[1] || '');
+        const headers = parseCsvLine(extraLines[0] || '', delimiter).map(value => value.toLowerCase().trim());
+        const performerIndex = headers.findIndex(value => ['performer', 'performers', 'artista', 'artist', 'cantante', 'gruppo'].includes(value));
 
         for (let idx = 1; idx < extraLines.length; idx += 1) {
             const cols = parseCsvLine(extraLines[idx], delimiter);
@@ -5514,7 +5503,7 @@ function getBraniDetails(id, braniJson, extraCsvPath) {
                     titolo: cols[4] || '', // brano (colonna 5)
                     autore: cols[6] || '', // autore (colonna 7)
                     compositore: cols[5] || '', // compositore (colonna 6)
-                    performer: '',
+                    performer: performerIndex >= 0 ? cols[performerIndex] || '' : '',
                     durata: cols[7] || '' // durata (colonna 8)
                 };
             }
@@ -5539,6 +5528,9 @@ router.get('/export-csv', (req, res) => {
             }
         }
         const eseguiti = Array.from(eseguitiMap.values());
+        if (req.query.siae === '1' && eseguiti.length === 0) {
+            return res.status(400).json({ error: 'Nessun brano eseguito in Eventi da esportare.' });
+        }
         
         // Leggi i brani dall'archivio
         const braniJson = JSON.parse(fs.readFileSync(pathBrani, 'utf-8'));
@@ -5564,7 +5556,9 @@ router.get('/export-csv', (req, res) => {
         }
 
         const order = String(req.query.order || '').toLowerCase();
-        if (order === 'alfabetico' || order === 'alphabetical') {
+        if (req.query.siae === '1') {
+            sortSiaeRecords(records, order || 'cronologico');
+        } else if (order === 'alfabetico' || order === 'alphabetical') {
             records.sort((a, b) => {
                 const normA = normalizeForSort(a.titolo);
                 const normB = normalizeForSort(b.titolo);
@@ -5579,19 +5573,13 @@ router.get('/export-csv', (req, res) => {
         }
         
         // Costruisci il CSV in formato SIAE
-        const siaeHeader = 'Titolo,Autore,Compositore,Performer,Durata';
-        const includeDuration = String(req.query.duration || '').toLowerCase() === '1';
-        const siaeRows = records.map(r => {
-            return [
-                formatSiaeField(r.titolo),
-                formatSiaeField(r.autore),
-                formatSiaeField(r.compositore),
-                formatSiaeField(r.performer),
-                includeDuration ? formatSiaeField(r.durata) : ''
-            ].join(',');
-        });
-        
-        const csvContent = [siaeHeader, ...siaeRows].join('\n');
+        const siaeModel = normalizeSiaeModel(req.query.model, String(req.query.duration || '').toLowerCase() === '1');
+        const csvContent = req.query.siae === '1'
+            ? buildSiaeCsv(records, siaeModel)
+            : ['Titolo,Autore,Compositore,Performer,Durata', ...records.map(item => [
+                item.titolo, item.autore, item.compositore, item.performer,
+                siaeModel === '107/C' ? item.durata : ''
+            ].map(formatSiaeField).join(','))].join('\n');
         
         // Determina il nome del file CSV
         let csvPath;
@@ -5612,7 +5600,7 @@ router.get('/export-csv', (req, res) => {
         // Scrivi in UTF-8
         fs.writeFileSync(csvPath, csvContent, 'utf-8');
         const downloadUrl = '/eventi/api/download-siae/' + encodeURIComponent(path.basename(csvPath)) + '?t=' + Date.now();
-        res.json({ ok: true, csv: downloadUrl, count: records.length });
+        res.json({ ok: true, csv: downloadUrl, count: records.length, model: siaeModel, fileName: path.basename(csvPath) });
     } catch (e) {
         console.error('Errore export CSV SIAE:', e);
         res.status(500).json({ error: 'Errore export CSV: ' + e.message });

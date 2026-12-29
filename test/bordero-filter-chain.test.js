@@ -79,9 +79,44 @@ const popupCases = [
   ['LIVELLO', 'btn-filter-coreografia', 'info_livello', 'BASE', allIds.filter((id) => !ids(7, 11).includes(id)), ids(11)],
   ['SETTIMANA', 'btn-filter-settimana', 'course_week', '20', allIds.filter((id) => !ids(2, 8, 11).includes(id)), ids(8, 11)],
   ['COREOGRAFO', 'btn-filter-livello', 'coreografo', 'A', allIds.filter((id) => !ids(6, 11).includes(id)), ids(11)],
-  ['AUTORE', 'btn-filter-altro', 'autore', 'Rita', allIds.filter((id) => !ids(5, 11).includes(id)), ids(11)],
+  ['PERFORMER', 'btn-filter-altro', 'autore', 'Rita', allIds.filter((id) => !ids(5, 11).includes(id)), ids(11)],
   ['RICHIESTE', 'btn-filter-richieste', 'richieste', '0.5', ids(13, 14), ids(11)]
 ];
+
+test('PERFORMER mantiene il campo autore per tabella, ordinamento, filtro e ricerca', async (t) => {
+  const h = await harness(t);
+  const { manager, window } = h;
+  manager.allBrani = [
+    { id: '001', titolo: 'Uno', autore: 'Zeta' },
+    { id: '002', titolo: 'Due', autore: 'Alfa' }
+  ];
+  manager.applyFilters();
+
+  const header = window.document.querySelector('#brani-table th[data-col="autore"]');
+  assert.equal(header.textContent.trim(), 'Performer');
+  assert.equal(window.document.querySelector('[data-brano-id="001"] .col-autore').textContent, 'Zeta');
+  assert.match(window.document.getElementById('search-fields-info').textContent, /Performer/);
+  assert.match(window.document.getElementById('btn-sort-autore').textContent, /PERFORMER/);
+  assert.match(window.document.getElementById('btn-filter-altro').textContent, /PERFORMER/);
+
+  window.document.getElementById('btn-sort-autore').click();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(manager.currentSort, 'autore');
+  assert.deepEqual(Array.from(manager.filteredBrani, brano => brano.id), ['002', '001']);
+
+  await h.open('btn-filter-altro');
+  assert.equal(window.document.getElementById('filter-picker-title').textContent, 'Seleziona PERFORMER');
+  h.choose('Zeta');
+  assert.equal(manager.currentFilters.autore.value, 'Zeta');
+  assert.deepEqual(h.visible(), ['001']);
+});
+
+test('Le etichette del Borderò pubblico restano sincronizzate con quelle locali', () => {
+  for (const file of ['pages/bordero.html', 'pages/bordero.js', 'js/config.js']) {
+    assert.equal(read(`public/Bordero/${file}`), read(`Bordero/${file}`), file);
+  }
+});
+
 for (const [label, buttonId, field, value, expected, emptyIds] of popupCases) {
   test(`${label}: exact selection, reopen, VUOTI and TUTTI affect only that filter`, async (t) => {
     const h = await harness(t);
@@ -455,7 +490,7 @@ test('general search covers every table column and source catalog field', async 
     ['timestamp', { timestamp: 'TIME-SEARCH' }, 'Timestamp'],
     ['coreografia', { titolo: 'COREO-SEARCH' }, 'Coreografia'],
     ['brano', { brano: 'SONG-SEARCH' }, 'Titolo brano'],
-    ['autore', { autore: 'AUTHOR-SEARCH' }, 'Autore'],
+    ['autore', { autore: 'AUTHOR-SEARCH' }, 'Performer'],
     ['richieste', { richieste: 'REQUEST-SEARCH' }, 'Richieste'],
     ['info_livello', { info_livello: 'LEVEL-SEARCH' }, 'Info Livello'],
     ['course_week', { course_week: 'WEEK-SEARCH' }, 'Settimana'],

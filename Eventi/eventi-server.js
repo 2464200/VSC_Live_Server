@@ -6,6 +6,7 @@ const { syncBraniJson, syncBraniFromGoogle, appendExtraBrano, updateExtraBrano, 
 const { projectConfig } = require('../config/config');
 const { resolveDjAction } = require('./dj-association');
 const { createActionPermissionsStore } = require('./action-permissions');
+const { normalizeSiaeModel, getSiaePerformer, buildSiaeCsv, sortSiaeRecords } = require('../Bordero/server/siae-export');
 
 const router = express.Router();
 
@@ -306,6 +307,15 @@ router.get('/export-csv', (req, res) => {
     const isSiaeExport = String(req.query.siae || '').toLowerCase() === '1';
 
     if (isSiaeExport) {
+      const executed = new Map();
+      for (const row of log) {
+        if (['eseguito', '1', 'true'].includes(String(row.stato ?? '').trim().toLowerCase()) && !executed.has(row.id)) {
+          executed.set(row.id, row);
+        }
+      }
+      if (executed.size === 0) {
+        return res.status(400).json({ error: 'Nessun brano eseguito in Eventi da esportare.' });
+      }
       let brani = [];
       try {
         brani = JSON.parse(fs.readFileSync(pathBrani, 'utf-8'));
@@ -314,22 +324,19 @@ router.get('/export-csv', (req, res) => {
       }
 
       const braniById = new Map((Array.isArray(brani) ? brani : []).map(item => [String(item?.id || ''), item]));
-      const includeDuration = String(req.query.duration || '').toLowerCase() === '1';
-      const formatSiaeField = value => String(value ?? '')
-        .replace(/[\r\n]+/g, ' ')
-        .replace(/,/g, ' ')
-        .replace(/"/g, '')
-        .trim();
-      const siaeRows = rowsArray.map(row => {
+      const siaeModel = normalizeSiaeModel(req.query.model, String(req.query.duration || '').toLowerCase() === '1');
+      const siaeRecords = Array.from(executed.values()).map(row => {
         const item = braniById.get(String(row.id || '')) || {};
-        return [
-          item.brano || item.song || item.titolo || item.coreografia || row.id,
-          item.autore || '',
-          item.compositore || '',
-          '',
-          includeDuration ? item.durata || '' : ''
-        ].map(formatSiaeField).join(',');
+        return {
+          titolo: item.brano || item.song || item.titolo || item.coreografia || row.id,
+          autore: item.autore || '',
+          compositore: item.compositore || '',
+          performer: getSiaePerformer(item),
+          durata: item.durata || '',
+          _timestamp: row.timestamp || ''
+        };
       });
+      sortSiaeRecords(siaeRecords, order || 'cronologico');
       const now = new Date();
       const gg = String(now.getDate()).padStart(2, '0');
       const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -337,8 +344,8 @@ router.get('/export-csv', (req, res) => {
       const hhhh = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0');
       const siaeFileName = `${gg}-${mm}-${aaaa}-${hhhh}_SIAE_VSC.csv`;
       const siaePath = getSiaeExportPath(siaeFileName);
-      fs.writeFileSync(siaePath, '\uFEFF' + ['Titolo,Autore,Compositore,Performer,Durata', ...siaeRows].join('\r\n'));
-      res.json({ ok: true, csv: `/eventi/api/download-siae/${encodeURIComponent(siaeFileName)}`, fileName: siaeFileName });
+      fs.writeFileSync(siaePath, buildSiaeCsv(siaeRecords, siaeModel), 'utf8');
+      res.json({ ok: true, csv: `/eventi/api/download-siae/${encodeURIComponent(siaeFileName)}`, fileName: siaeFileName, model: siaeModel });
       return;
     }
 
