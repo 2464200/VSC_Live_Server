@@ -147,6 +147,7 @@
     if (resume) resume.disabled = snapshot.state !== "PAUSED";
     if (stop) stop.disabled = !["RUNNING", "PAUSED", "SCHEDULED"].includes(snapshot.state);
     if (next) next.disabled = snapshot.mode !== "sequence" || snapshot.sequenceIndex >= snapshot.sequence.length - 1;
+    updatePublicButton();
 
     runFinalActions(snapshot);
   };
@@ -204,6 +205,21 @@
     return true;
   };
 
+  const updatePublicButton = () => {
+    const button = document.getElementById("open-public-btn");
+    if (!button) return;
+    button.textContent = core.state.publicVisible ? "Nascondi al pubblico" : "Mostra al pubblico";
+  };
+
+  const stopPublicPresentation = async (message) => {
+    core.state.publicVisible = false;
+    persistState();
+    render();
+    updatePublicButton();
+    const closed = await closeDisplay();
+    if (closed) setStatus(message);
+  };
+
   const configureFromForm = () => {
     const mode = document.getElementById("countdown-mode").value;
     const minutes = Number(document.getElementById("duration-minutes").value) || 0;
@@ -230,7 +246,7 @@
       displayMode: document.getElementById("display-mode").value,
       audioEnabled: document.getElementById("audio-enabled").checked,
       overtimeEnabled: document.getElementById("overtime-enabled").checked,
-      publicVisible: true,
+      publicVisible: false,
     };
 
     if (mode === "sequence" && sequence.length) {
@@ -313,6 +329,7 @@
       core.stop();
       persistState();
       render();
+      stopPublicPresentation("Countdown interrotto; visualizzazione pubblica terminata.");
     });
     document.getElementById("reset-btn").addEventListener("click", () => {
       if (!confirm("Ripristinare il countdown?")) return;
@@ -327,6 +344,7 @@
       core.state.deadline = null;
       persistState();
       render();
+      stopPublicPresentation("Evento terminato; visualizzazione pubblica terminata.");
     });
     document.getElementById("next-btn").addEventListener("click", () => {
       core.nextSequence();
@@ -342,18 +360,19 @@
       });
     });
     document.getElementById("open-public-btn").addEventListener("click", () => {
+      if (core.state.publicVisible) {
+        stopPublicPresentation("Visualizzazione pubblica terminata.");
+        return;
+      }
       core.state.publicVisible = true;
       persistState();
+      updatePublicButton();
       openDisplay(false);
+      setStatus("Visualizzazione pubblica attiva.");
     });
     document.getElementById("preview-btn").addEventListener("click", () => openDisplay(true));
     document.getElementById("hide-public-btn").addEventListener("click", () => {
-      core.state.publicVisible = false;
-      persistState();
-      render();
-      closeDisplay().then((closed) => {
-        if (closed) setStatus("Visualizzazione pubblica terminata.");
-      });
+      stopPublicPresentation("Visualizzazione pubblica terminata.");
     });
     document.getElementById("show-mini-btn").addEventListener("click", () => {
       const mini = document.getElementById("countdown-mini");

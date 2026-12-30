@@ -34,6 +34,7 @@ function createPage() {
       },
     },
   };
+  dom.window.confirm = () => true;
   dom.window.eval(registry);
   dom.window.eval(pageScript);
   dom.window.eval(coreScript);
@@ -67,10 +68,26 @@ async function run() {
   document.getElementById("open-public-btn").click();
   await settle();
   assert.equal(routes.at(-1), "/USERFORM/pages/COUNTDOWN_DISPLAY.html");
+  assert.equal(document.getElementById("open-public-btn").textContent, "Nascondi al pubblico");
 
-  document.getElementById("hide-public-btn").click();
+  document.getElementById("open-public-btn").click();
   await settle();
   assert.equal(getStopCalls(), 1);
+  assert.equal(JSON.parse(window.localStorage.getItem("vsc-countdown-state-v1")).publicVisible, false);
+  assert.equal(document.getElementById("open-public-btn").textContent, "Mostra al pubblico");
+
+  document.getElementById("open-public-btn").click();
+  await settle();
+  document.getElementById("stop-btn").click();
+  await settle();
+  assert.equal(getStopCalls(), 2);
+  assert.equal(JSON.parse(window.localStorage.getItem("vsc-countdown-state-v1")).publicVisible, false);
+
+  document.getElementById("open-public-btn").click();
+  await settle();
+  document.getElementById("finish-btn").click();
+  await settle();
+  assert.equal(getStopCalls(), 3);
   assert.equal(JSON.parse(window.localStorage.getItem("vsc-countdown-state-v1")).publicVisible, false);
 
   console.log("PASS: COUNTDOWN operator controls and public display lifecycle");
