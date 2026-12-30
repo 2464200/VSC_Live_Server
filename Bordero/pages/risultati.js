@@ -112,8 +112,8 @@ class RisultatiSerata {
       window.print();
     });
 
-    document.getElementById('btn-new-serata').addEventListener('click', () => {
-      if (confirm('Vuoi davvero iniziare una nuova serata? I dati attuali verranno archiviati.')) {
+    document.getElementById('btn-new-serata').    addEventListener('click', async () => {
+          if (await window.AppDialog.confirm('Vuoi davvero iniziare una nuova serata? I dati attuali verranno archiviati.')) {
         dataLoader.newSerata();
         window.location.href = 'bordero.html';
       }

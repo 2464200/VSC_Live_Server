@@ -1277,7 +1277,7 @@
           let result;
           try { result = await save(); } catch (error) {
             if (error.status !== 409) throw error;
-            if (!window.confirm(`Il file ${name} esiste già nella cartella programma. Sostituirlo?`)) return;
+            if (!(await window.AppDialog.confirm(`Il file ${name} esiste già nella cartella programma. Sostituirlo?`))) return;
             result = await save(true);
           }
           this.setArchiveMessage(`CSV salvato: ${result.filePath}`);

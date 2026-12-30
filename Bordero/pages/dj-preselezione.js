@@ -1293,10 +1293,10 @@
     }
   });
 
-  elements.deletePlaylistButton.addEventListener('click', () => {
+  elements.deletePlaylistButton.addEventListener('click', async () => {
     if (savedState.playlists.length < 2) return;
     const playlist = currentPlaylist();
-    if (!window.confirm(`Eliminare la lista “${playlist.name}” e i suoi ${playlist.tracks.length} brani selezionati?`)) return;
+    if (!(await window.AppDialog.confirm(`Eliminare la lista “${playlist.name}” e i suoi ${playlist.tracks.length} brani selezionati?`))) return;
     savedState.playlists = savedState.playlists.filter((item) => item.id !== playlist.id);
     savedState.selectedPlaylistId = savedState.playlists[0].id;
     if (saveState()) {

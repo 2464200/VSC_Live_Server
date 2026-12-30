@@ -639,7 +639,7 @@ class LocationPage {
       return;
     }
 
-    if (!window.confirm('Eliminare il record selezionato?')) {
+    if (!(await window.AppDialog.confirm('Eliminare il record selezionato?'))) {
       return;
     }
 

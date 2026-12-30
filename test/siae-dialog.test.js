@@ -189,8 +189,10 @@ test('Termina serata non azzera i brani se il file SIAE non viene creato né con
   const start = script.indexOf('  async finishSerata()');
   const end = script.indexOf('  /**\n   * UserForm', start);
   const context = {
-    window: { SiaeDialog: { confirmFinishWithoutFile: async () => false } },
-    confirm: () => true,
+    window: {
+      SiaeDialog: { confirmFinishWithoutFile: async () => false },
+      AppDialog: { confirm: async () => true }
+    },
     dataLoader: { archiveCurrentSerata: () => assert.fail('serata archiviata') }
   };
   vm.createContext(context);

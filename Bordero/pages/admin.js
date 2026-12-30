@@ -2086,8 +2086,8 @@ class AdminPanel {
       this.log('✓ Serata data cleared', 'success');
     });
 
-    document.getElementById('btn-clear-all-cache').addEventListener('click', () => {
-      if (confirm('⚠️ Clear ALL cache? This cannot be undone!')) {
+    document.getElementById('btn-clear-all-cache').addEventListener('click', async () => {
+      if (await window.AppDialog.confirm('⚠️ Clear ALL cache? This cannot be undone!')) {
         for (let key in localStorage) {
           if (key.startsWith('BORDERO_')) {
             localStorage.removeItem(key);

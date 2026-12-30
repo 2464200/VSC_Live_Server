@@ -370,7 +370,7 @@
       const brano = current.state.brani.find((item) => String(item?.id ?? '').trim() === String(branoId ?? '').trim())
         || this.catalog.find((item) => String(item?.id ?? '').trim() === String(branoId ?? '').trim());
       const title = this.getTitle(brano) || request.title || `ID ${branoId}`;
-      if (!window.confirm(`Rimuovere "${title}" (ID ${branoId}) dall’elenco delle Richieste Veloci?`)) return;
+      if (!(await window.AppDialog.confirm(`Rimuovere "${title}" (ID ${branoId}) dall’elenco delle Richieste Veloci?`))) return;
 
       const cloud = window.firebaseCloudClient;
       const user = cloud?.publisherAuth?.currentUser;

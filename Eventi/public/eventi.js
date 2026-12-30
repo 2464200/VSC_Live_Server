@@ -88,7 +88,7 @@ function askPassword(actionType) {
 async function verifyPassword(actionType) {
   const ok = await askPassword(actionType);
   if (!ok) {
-    alert('Codice errato o operazione annullata.');
+    await window.AppDialog.alert('Codice errato o operazione annullata.');
     return false;
   }
   return true;
@@ -98,7 +98,7 @@ async function verifyPassword(actionType) {
 async function verifyPasswordSilent(actionType) {
   const ok = await askPassword(actionType);
   if (!ok) {
-    alert('Codice errato o selezione annullata.');
+    await window.AppDialog.alert('Codice errato o selezione annullata.');
     return false;
   }
   return true;
@@ -237,7 +237,7 @@ async function saveEventName() {
     if (window.showToast) showToast('Nome evento salvato.', 2200);
   } catch (error) {
     console.error('Errore salvataggio nome evento:', error);
-    alert(`Errore salvataggio nome evento: ${error.message}`);
+    await window.AppDialog.alert(`Errore salvataggio nome evento: ${error.message}`);
   } finally {
     saveBtn.disabled = false;
     saveBtn.textContent = originalLabel;
@@ -283,7 +283,7 @@ async function salvaStato(id, stato, addTimestamp = false, djOverride = null) {
         const check = await checkRes.json();
         
         if (!check.canPrenot) {
-          alert(`⚠️ LIMITE RAGGIUNTO!\n\nHai già prenotato ${check.prenotazioni} coreografie attualmente in stato prenotato.\nIl limite per te è di ${check.limite} prenotazioni.\n\nNon puoi prenotare altre coreografie finché non esegui o annulli alcune prenotazioni.`);
+          await window.AppDialog.alert(`⚠️ LIMITE RAGGIUNTO!\n\nHai già prenotato ${check.prenotazioni} coreografie attualmente in stato prenotato.\nIl limite per te è di ${check.limite} prenotazioni.\n\nNon puoi prenotare altre coreografie finché non esegui o annulli alcune prenotazioni.`);
           setTimeout(() => {
             goEventiPage('eventi.html');
           }, 3000);
@@ -430,7 +430,7 @@ async function salvaNuovaCoreografia() {
     applySearchAndRender();
     clearExtraCoreoForm();
     toggleExtraCoreoPanel(false);
-    alert(`Coreografia salvata con ID ${data.entry.id}. Ora è disponibile nella lista.`);
+    await window.AppDialog.alert(`Coreografia salvata con ID ${data.entry.id}. Ora è disponibile nella lista.`);
   } catch (error) {
     setExtraCoreoStatus(error.message || 'Errore durante il salvataggio della nuova coreografia.', true);
   } finally {
@@ -868,7 +868,7 @@ function bindProtectedActionButtons() {
         goEventiPage(borderoSingleDjBtn.getAttribute('href'));
       } catch (error) {
         console.error('Errore verifica password accesso Borderò single DJ:', error);
-        alert('Impossibile verificare la password. Accesso a Borderò annullato.');
+        await window.AppDialog.alert('Impossibile verificare la password. Accesso a Borderò annullato.');
       } finally {
         navigationPending = false;
       }
@@ -896,7 +896,7 @@ function bindProtectedActionButtons() {
       } catch (error) {
         console.error('Errore export CSV SIAE:', error);
         if (window.showToast) showToast('Errore durante export CSV SIAE.', 4000);
-        alert('Errore durante export CSV SIAE.');
+        await window.AppDialog.alert('Errore durante export CSV SIAE.');
       }
     });
   }
@@ -909,7 +909,7 @@ function bindProtectedActionButtons() {
         return;
       }
 
-      const confirmed = window.confirm(
+      const confirmed = await window.AppDialog.confirm(
         'Vuoi resettare date e orari del modulo Eventi per iniziare un nuovo evento?\n\n' +
         "L'operazione azzera la cronologia corrente delle coreografie eseguite/prenotate, riporta la lista alla situazione iniziale e resetta anche il conteggio delle prenotazioni DJ attive."
       );
@@ -926,10 +926,10 @@ function bindProtectedActionButtons() {
         const result = await resetEventTimes();
         await refreshPageData();
         updateEventNameUI('');
-        alert(result.message || 'Date e orari resettati con successo.');
+        await window.AppDialog.alert(result.message || 'Date e orari resettati con successo.');
       } catch (error) {
         console.error('Errore reset date/orari:', error);
-        alert(`Errore durante il reset: ${error.message}`);
+        await window.AppDialog.alert(`Errore durante il reset: ${error.message}`);
       } finally {
         resetBtn.disabled = false;
         resetBtn.textContent = originalLabel;

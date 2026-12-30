@@ -380,6 +380,7 @@
 <script src="config.js"></script>
 <script src="toast.js"></script>
 <script src="api-helper.js"></script>
+<script src="app-dialog.js"></script>
 <script src="siae-dialog.js"></script>
 <script>
 console.log('[ADMIN] Pagina caricata, inizializzazione...');
@@ -459,7 +460,7 @@ function askPassword(actionType) {
 async function verifyPassword(actionType) {
   const ok = await askPassword(actionType);
   if (!ok) {
-    alert('Codice errato o operazione annullata.');
+    await window.AppDialog.alert('Codice errato o operazione annullata.');
     return false;
   }
   return true;
@@ -662,11 +663,11 @@ async function esportaCsv() {
       triggerFileDownload(data.csv);
     } else {
       if (window.showToast) showToast('Errore export: ' + (data.error || 'errore'), 4000);
-      alert(data.error || 'Errore export CSV');
+      await window.AppDialog.alert(data.error || 'Errore export CSV');
     }
   } catch (e) {
     if (window.showToast) showToast('Errore export CSV', 4000);
-    alert('Errore export CSV');
+    await window.AppDialog.alert('Errore export CSV');
   }
 }
 

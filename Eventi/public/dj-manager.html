@@ -339,6 +339,7 @@
 
 </div>
 
+<script src="app-dialog.js"></script>
 <script src="api-helper.js"></script>
 <script>
 let shiftActive = false;
@@ -505,7 +506,7 @@ async function caricaDJ() {
 }
 
 async function rimuoviDJ(id) {
-  if (!confirm('Sei sicuro di voler eliminare questo DJ?')) return;
+  if (!(await window.AppDialog.confirm('Sei sicuro di voler eliminare questo DJ?'))) return;
 
   try {
     const res = await eventiFetch(`/dj/${id}`, { method: 'DELETE' });
@@ -514,7 +515,7 @@ async function rimuoviDJ(id) {
       await caricaDJ();
     }
   } catch (e) {
-    alert('Errore eliminazione DJ');
+    await window.AppDialog.alert('Errore eliminazione DJ');
   }
 }
 

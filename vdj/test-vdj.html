@@ -948,7 +948,7 @@
     async function caricaBranoSelezionato(deck) {
         const percorsoSelezionato = document.getElementById('percorso').value.trim();
         if (!percorsoSelezionato) {
-            alert('Seleziona prima un brano dall\'archivio.');
+            await window.AppDialog.alert('Seleziona prima un brano dall\'archivio.');
             return;
         }
 
@@ -981,7 +981,7 @@
 
         if (percorso === "") {
 
-            alert(
+            await window.AppDialog.alert(
                 "Inserisci prima il percorso completo del file audio."
             );
 
@@ -1027,5 +1027,6 @@
 </script>
 
 
+    <script src="../Bordero/js/app-dialog.js"></script>
     <script src=/nav.js></script></body>
 </html>

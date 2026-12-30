@@ -203,7 +203,7 @@ async function saveEdit() {
 }
 
 async function deleteCoreografia(item) {
-  const conferma = window.confirm(`Vuoi eliminare la coreografia aggiuntiva "${item.coreografia}"?`);
+  const conferma = await window.AppDialog.confirm(`Vuoi eliminare la coreografia aggiuntiva "${item.coreografia}"?`);
   if (!conferma) {
     return;
   }
@@ -241,7 +241,7 @@ async function deleteCoreografia(item) {
     await renderCoreografieAggiuntive();
   } catch (error) {
     console.error('Errore deleteCoreografia:', error.message);
-    window.alert(`Errore durante l'eliminazione: ${error.message}`);
+    await window.AppDialog.alert(`Errore durante l'eliminazione: ${error.message}`);
   }
 }
 

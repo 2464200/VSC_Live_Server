@@ -226,8 +226,8 @@ function setupEventListeners() {
   });
 
   // Pulsante Pulisci cache
-  document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
-    if (confirm('⚠️ Sei sicuro di voler cancellare la cache? I dati verranno ricaricati da zero.')) {
+  document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
+    if (await window.AppDialog.confirm('⚠️ Sei sicuro di voler cancellare la cache? I dati verranno ricaricati da zero.')) {
       dataLoader.clearCache();
       updateStats();
       populatePreviewTable();

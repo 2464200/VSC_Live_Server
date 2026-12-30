@@ -4247,7 +4247,7 @@ class BorderoTableManager {
    * Termina la serata corrente e archivia (salva cronologia)
    */
   async finishSerata() {
-    if (confirm('Vuoi terminare e archiviare questa serata?')) {
+    if (await window.AppDialog.confirm('Vuoi terminare e archiviare questa serata?')) {
       const serataData = {
         dj: this.serata.dj || 'Unknown',
         data: this.serata.data,
@@ -4299,8 +4299,8 @@ class BorderoTableManager {
       this.updateLastActionTime();
 
       // Nuova serata: chiede se iniziare subito e reinizializza se confermato
-      setTimeout(() => {
-        if (confirm('Avviare una nuova serata?')) {
+      setTimeout(async () => {
+        if (await window.AppDialog.confirm('Avviare una nuova serata?')) {
           dataLoader.newSerata?.();
           this.init();
         }
@@ -4427,7 +4427,7 @@ class BorderoTableManager {
     const confirmBtn = document.getElementById('deselection-confirm-accept');
 
     if (!modal || !titleEl || !messageEl || !confirmBtn) {
-      return Promise.resolve(window.confirm(message || title || 'Confermi la deselezione?'));
+      return window.AppDialog.confirm(message || title || 'Confermi la deselezione?');
     }
 
     if (this.deselectionConfirmState) {

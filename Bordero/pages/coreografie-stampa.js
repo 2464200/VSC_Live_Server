@@ -623,9 +623,9 @@ class CoreografieStampaPage {
     document.getElementById('preview-toolbar').hidden = false;
   }
 
-  printDocument() {
+  async printDocument() {
     if (this.settings?.duplex) {
-      window.alert('Nel dialogo di stampa o nelle proprietà della stampante attiva «Stampa su entrambi i lati» / «Fronte/retro» e scegli la rilegatura sul lato lungo per il formato A4 verticale.');
+      await window.AppDialog.alert('Nel dialogo di stampa o nelle proprietà della stampante attiva «Stampa su entrambi i lati» / «Fronte/retro» e scegli la rilegatura sul lato lungo per il formato A4 verticale.');
     }
     window.print();
   }

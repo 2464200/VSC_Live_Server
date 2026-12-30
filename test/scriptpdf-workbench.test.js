@@ -59,9 +59,12 @@ async function runPage({ source, mode, retryCount }, electronMode = false) {
     { name: '02-secondo.pdf', path: 'C:\\VSC_SCRIPT_PDF\\02-secondo.pdf', size: '2.00 MB', created: '08/10/2026' },
   ];
 
-  window.confirm = () => {
-    confirmCalls += 1;
-    return confirmation;
+  window.AppDialog = {
+    confirm: async () => {
+      confirmCalls += 1;
+      return confirmation;
+    },
+    alert: async () => {},
   };
   if (electronMode) {
     window.electronAPI = {

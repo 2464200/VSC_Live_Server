@@ -991,7 +991,7 @@
   playbackDeleteButton?.addEventListener("click", async () => {
     if (!selectedRecordingName) return setStatus("Seleziona prima una registrazione da cancellare.");
     const fileName = selectedRecordingName;
-    if (!window.confirm(`Cancellare definitivamente la registrazione "${fileName}"?`)) return;
+    if (!(await window.AppDialog.confirm(`Cancellare definitivamente la registrazione "${fileName}"?`))) return;
     try {
       await fetchJson(`/api/userform/pagina05/files/${encodeURIComponent(fileName)}`, { method: "DELETE" });
       selectedRecordingName = "";

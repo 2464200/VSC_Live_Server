@@ -488,7 +488,7 @@
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await window.AppDialog.confirm(
       `Verranno chiuse ${activeViewers.length} sessioni PDF aperte dal sistema ScriptPDF. Procedere?`
     );
     if (!confirmed) return;
