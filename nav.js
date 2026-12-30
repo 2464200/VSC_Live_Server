@@ -1,4 +1,14 @@
 (function () {
+    const countdownOverlayPath = '/countdown-overlay.js';
+    if (!document.querySelector(`script[src="${countdownOverlayPath}"]`)
+        && !window.location.pathname.toLowerCase().includes('/countdown')
+        && !window.location.pathname.toLowerCase().includes('/countdown_display')) {
+        const countdownOverlay = document.createElement('script');
+        countdownOverlay.src = countdownOverlayPath;
+        countdownOverlay.dataset.countdownOverlay = 'true';
+        document.head.appendChild(countdownOverlay);
+    }
+
     // Browser pages share the machine preference; Electron also loads it from preload.
     const mobileDisplayPage = /\/mobile(?:\d+)?\.html$/i.test(window.location.pathname);
     if (!mobileDisplayPage

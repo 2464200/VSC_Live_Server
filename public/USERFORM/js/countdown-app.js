@@ -12,6 +12,7 @@
   let lastActionState = "";
   let audioContext;
   let browserPublicWindow = null;
+  let floatingCloseTimer = null;
 
   const readStorage = (key) => {
     try {
@@ -148,6 +149,7 @@
     if (stop) stop.disabled = !["RUNNING", "PAUSED", "SCHEDULED"].includes(snapshot.state);
     if (next) next.disabled = snapshot.mode !== "sequence" || snapshot.sequenceIndex >= snapshot.sequence.length - 1;
     updatePublicButton();
+    closeFloatingAfterCompletion(snapshot);
 
     runFinalActions(snapshot);
   };
@@ -190,7 +192,7 @@
     if (typeof stopCountdown === "function") {
       try {
         const result = await stopCountdown();
-        if (result && !result.success && !["secondary-window-unavailable", "countdown-publication-not-active"].includes(result.reason)) {
+        if (result && !result.success) {
           throw new Error(result.error || "Impossibile terminare la visualizzazione pubblica.");
         }
       } catch (error) {
@@ -218,6 +220,20 @@
     updatePublicButton();
     const closed = await closeDisplay();
     if (closed) setStatus(message);
+  };
+
+  const closeFloatingAfterCompletion = (snapshot) => {
+    const isFloatingDisplay = role === "display"
+      && new URLSearchParams(window.location.search).get("mode") === "mini";
+    if (!isFloatingDisplay || snapshot.state !== "COMPLETED" || floatingCloseTimer) return;
+
+    const completedAt = Number(snapshot.updatedAt) || Date.now();
+    const delay = Math.max(0, completedAt + 5000 - Date.now());
+    floatingCloseTimer = window.setTimeout(() => {
+      if (window.parent && window.parent !== window) {
+        window.parent.close();
+      }
+    }, delay);
   };
 
   const configureFromForm = () => {
@@ -377,7 +393,7 @@
     document.getElementById("show-mini-btn").addEventListener("click", () => {
       const mini = document.getElementById("countdown-mini");
       mini.hidden = !mini.hidden;
-      writeStorage(MINI_KEY, JSON.stringify({ hidden: mini.hidden }));
+      writeStorage(MINI_KEY, JSON.stringify({ enabled: !mini.hidden, hidden: mini.hidden }));
     });
     document.getElementById("pip-btn").addEventListener("click", async () => {
       if (!window.documentPictureInPicture) {
@@ -464,6 +480,13 @@
 
   core = new CountdownCore(loadState());
   if (role === "operator") {
+    try {
+      const miniPreferences = JSON.parse(readStorage(MINI_KEY));
+      const mini = document.getElementById("countdown-mini");
+      if (mini && miniPreferences) mini.hidden = miniPreferences.hidden !== false;
+    } catch {
+      // Invalid preferences are ignored.
+    }
     bindOperator();
     syncFormFromState();
     updateDynamicFields();

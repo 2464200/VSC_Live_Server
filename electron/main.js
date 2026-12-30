@@ -1688,17 +1688,38 @@ ipcMain.handle('bordero-window:stop-service-publication', async () => {
 });
 
 ipcMain.handle('bordero-window:stop-countdown-publication', async () => {
-  if (!temporarySecondaryWindow || temporarySecondaryWindow.isDestroyed()) {
-    return { success: false, reason: 'secondary-window-unavailable' };
-  }
+  const temporaryUrl = temporarySecondaryWindow && !temporarySecondaryWindow.isDestroyed()
+    ? temporarySecondaryWindow.webContents.getURL()
+    : '';
+  const persistentUrl = secondaryWindow && !secondaryWindow.isDestroyed()
+    ? secondaryWindow.webContents.getURL()
+    : '';
+  const temporaryIsCountdown = normalizePathname(temporaryUrl) === '/userform/pages/countdown-display.html';
+  const persistentIsCountdown = normalizePathname(persistentUrl) === '/userform/pages/countdown-display.html';
 
-  const currentUrl = temporarySecondaryWindow.webContents.getURL();
-  if (normalizePathname(currentUrl) !== '/userform/pages/countdown-display.html') {
+  if (temporaryIsCountdown) {
+    await closeTemporarySecondaryWindow();
+  } else if (!persistentIsCountdown && temporarySecondaryWindow && !temporarySecondaryWindow.isDestroyed()) {
     return { success: false, reason: 'countdown-publication-not-active' };
   }
 
-  await closeTemporarySecondaryWindow();
-  return { success: true };
+  if (secondaryWindow && !secondaryWindow.isDestroyed()) {
+    displayManuallyClosed = false;
+    const restored = await loadInSecondaryWindow(`http://localhost:5500${DISPLAY_PAGE_PATH}`);
+    if (!restored) {
+      return { success: false, reason: 'display-restoration-failed' };
+    }
+  } else {
+    await ensureWindows();
+    if (secondaryWindow && !secondaryWindow.isDestroyed()) {
+      const restored = await loadInSecondaryWindow(`http://localhost:5500${DISPLAY_PAGE_PATH}`);
+      if (!restored) {
+        return { success: false, reason: 'display-restoration-failed' };
+      }
+    }
+  }
+
+  return { success: true, restoredDisplay: true };
 });
 
 ipcMain.handle('bordero-window:restore-secondary', async () => {

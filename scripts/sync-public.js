@@ -141,6 +141,7 @@ function syncPublic() {
     ['USERFORM/js/report-actions.js', 'public/USERFORM/js/report-actions.js'],
     ['USERFORM/js/userform-registry.js', 'public/USERFORM/js/userform-registry.js'],
     ['USERFORM/js/userform-page.js', 'public/USERFORM/js/userform-page.js'],
+    ['countdown-overlay.js', 'public/countdown-overlay.js'],
     ['pdf/pages/script-pdf-gestione.html', 'public/pdf/pages/script-pdf-gestione.html'],
     ['pdf/viewers/ScriptPDF1.html', 'public/ScriptPDF1.html'],
     ['Prova/ScriptPDF1.html', 'public/Prova/ScriptPDF1.html'],
