@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>USERFORM - COUNTDOWN</title>
+  <link rel="stylesheet" href="../css/countdown.css" />
+  <script defer src="../js/userform-registry.js"></script>
+  <script defer src="../js/userform-page.js"></script>
+  <script defer src="../js/countdown-core.js"></script>
+  <script defer src="../js/countdown-app.js"></script>
+</head>
+<body data-countdown-role="operator">
+  <div class="layout">
+    <header class="topbar">
+      <div>
+        <h1 id="form-name">COUNTDOWN</h1>
+        <p class="subtitle">Pannello operatore per countdown assoluti, a durata, programmati e sequenziali.</p>
+      </div>
+      <nav class="top-actions">
+        <a class="btn btn-secondary" href="../index.html">Indice USERFORM</a>
+        <button id="open-public-btn" class="btn" type="button">Mostra al pubblico</button>
+      </nav>
+    </header>
+
+    <nav class="nav-breadcrumb">
+      <a href="../index.html">Home</a>
+      <span class="breadcrumb-sep">/</span>
+      <span class="breadcrumb-current">COUNTDOWN</span>
+    </nav>
+
+    <main>
+      <section class="panel">
+        <h2>Configurazione evento</h2>
+        <div class="form-grid">
+          <label>Nome evento
+            <input id="event-name" class="field-input" type="text" />
+          </label>
+          <label>Tipologia
+            <select id="event-type" class="field-input">
+              <option>Capodanno</option>
+              <option>Stage</option>
+              <option>Fine serata</option>
+              <option>Pausa</option>
+              <option>Altro</option>
+            </select>
+          </label>
+          <label>Modalità
+            <select id="countdown-mode" class="field-input">
+              <option value="absolute">Scadenza assoluta</option>
+              <option value="duration" selected>Durata relativa</option>
+              <option value="scheduled">Intervallo programmato</option>
+              <option value="sequence">Sequenza</option>
+            </select>
+          </label>
+          <label>Nome coreografo
+            <input id="event-author" class="field-input" type="text" />
+          </label>
+        </div>
+
+        <div id="absolute-fields" class="form-grid" hidden>
+          <label>Data e ora evento zero
+            <input id="absolute-deadline" class="field-input" type="datetime-local" />
+          </label>
+        </div>
+
+        <div id="duration-fields" class="form-grid">
+          <label>Durata
+            <input id="duration-minutes" class="field-input" type="number" min="0" value="45" />
+          </label>
+          <label>Secondi
+            <input id="duration-seconds" class="field-input" type="number" min="0" max="59" value="0" />
+          </label>
+        </div>
+
+        <div id="scheduled-fields" class="form-grid" hidden>
+          <label>Avvio programmato
+            <input id="scheduled-start" class="field-input" type="datetime-local" />
+          </label>
+          <label>Conclusione programmata
+            <input id="scheduled-end" class="field-input" type="datetime-local" />
+          </label>
+        </div>
+
+        <div id="sequence-fields" hidden>
+          <div class="form-grid">
+            <label>Nome evento sequenza
+              <input id="sequence-name" class="field-input" type="text" />
+            </label>
+            <label>Durata (minuti)
+              <input id="sequence-duration" class="field-input" type="number" min="1" value="10" />
+            </label>
+            <button id="add-sequence-btn" class="btn" type="button">Aggiungi evento</button>
+          </div>
+          <label class="field-label">
+            <input id="auto-advance" type="checkbox" />
+            Avanza automaticamente
+          </label>
+          <div id="sequence-list" class="countdown-sequence"></div>
+        </div>
+
+        <div class="form-grid">
+          <label>Messaggio iniziale
+            <input id="initial-message" class="field-input" type="text" />
+          </label>
+          <label>Messaggio finale
+            <input id="final-message" class="field-input" type="text" />
+          </label>
+          <label>Modalità pubblico
+            <select id="display-mode" class="field-input">
+              <option value="fullscreen">Schermo intero</option>
+              <option value="banner">Banner</option>
+              <option value="overlay">Sovraimpressione</option>
+              <option value="hidden">Nascosta</option>
+            </select>
+          </label>
+          <label>
+            <input id="audio-enabled" type="checkbox" />
+            Segnalazione acustica
+          </label>
+          <label>
+            <input id="overtime-enabled" type="checkbox" />
+            Cronometro tempo eccedente
+          </label>
+        </div>
+        <div class="countdown-actions">
+          <button id="configure-btn" class="btn" type="button">Configura evento</button>
+          <button id="save-btn" class="btn btn-secondary" type="button">Salva evento</button>
+          <button id="load-btn" class="btn btn-secondary" type="button">Carica evento</button>
+          <button id="reset-config-btn" class="btn btn-secondary" type="button">Ripristina impostazioni</button>
+        </div>
+        <div id="operator-status" class="status-box" role="status" aria-live="polite">Pronto.</div>
+      </section>
+
+      <div class="countdown-grid">
+        <section class="panel">
+          <h2>Countdown</h2>
+          <div id="countdown-value" class="countdown-value">00:00:00</div>
+          <p id="countdown-message" class="muted" style="text-align:center"></p>
+          <div class="countdown-status">
+            <div><strong>Stato</strong><span id="countdown-state">IDLE</span></div>
+            <div><strong>Modalità</strong><span id="countdown-mode-label">-</span></div>
+            <div><strong>Evento</strong><span id="countdown-event-label">-</span></div>
+          </div>
+          <div class="countdown-controls" style="margin-top:16px">
+            <button id="start-btn" class="btn" type="button">START</button>
+            <button id="pause-btn" class="btn btn-secondary" type="button">PAUSA</button>
+            <button id="resume-btn" class="btn" type="button">RIPRENDI</button>
+            <button id="stop-btn" class="btn btn-danger" type="button">STOP</button>
+            <button id="reset-btn" class="btn btn-secondary" type="button">RESET</button>
+            <button id="finish-btn" class="btn btn-danger" type="button">TERMINA EVENTO</button>
+            <button id="next-btn" class="btn" type="button">EVENTO SUCCESSIVO</button>
+          </div>
+          <div class="countdown-adjust" style="margin-top:12px">
+            <button data-adjust="-10000" class="btn btn-secondary tiny" type="button">-10s</button>
+            <button data-adjust="10000" class="btn btn-secondary tiny" type="button">+10s</button>
+            <button data-adjust="-60000" class="btn btn-secondary tiny" type="button">-1m</button>
+            <button data-adjust="60000" class="btn btn-secondary tiny" type="button">+1m</button>
+            <button data-adjust="-300000" class="btn btn-secondary tiny" type="button">-5m</button>
+            <button data-adjust="300000" class="btn btn-secondary tiny" type="button">+5m</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Visualizzazione e monitoraggio</h2>
+          <div class="countdown-actions">
+            <button id="preview-btn" class="btn" type="button">ANTEPRIMA PUBBLICO</button>
+            <button id="hide-public-btn" class="btn btn-secondary" type="button">NASCONDI PUBBLICO</button>
+            <button id="show-mini-btn" class="btn btn-secondary" type="button">MINI COUNTDOWN</button>
+            <button id="pip-btn" class="btn btn-secondary" type="button">Finestra flottante</button>
+            <button id="fullscreen-btn" class="btn btn-secondary" type="button">SCHERMO INTERO</button>
+            <button id="audio-btn" class="btn btn-secondary" type="button">ATTIVA/DISATTIVA AUDIO</button>
+          </div>
+          <p class="muted">La visualizzazione pubblica usa lo stesso stato temporale del pannello operatore.</p>
+          <div id="countdown-mini" class="countdown-mini" hidden>
+            <div id="countdown-mini-value" class="countdown-mini-value">00:00:00</div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

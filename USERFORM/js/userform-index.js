@@ -17,7 +17,8 @@
       const implemented = new Set([
         "QRCODE",
         "SERVIZIO",
-        "PAGINA03",
+        "COUNTDOWN",
+        "REPORT",
         "PAGINA04",
         "WEBCAM",
         "COLLEGAMENTI",

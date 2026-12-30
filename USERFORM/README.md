@@ -15,7 +15,8 @@ Development status:
 - INDICE: first-pass web porting completed with grouped action hub.
 - PAGINA01: converted (navigation, combo init group, Prova/PDF action).
 - PAGINA02: converted (listbox group, TextBox6 sync preview, external launchers).
-- PAGINA03: converted (report generation group, D2 binding, report views).
+- COUNTDOWN: pannello operatore, motore temporale, sincronizzazione e visualizzazione pubblica dedicata.
+- REPORT: migrazione esplicita delle funzioni report precedentemente in PAGINA03 (D2 binding, report views, timer).
 - PAGINA04: converted (display/public/mobile launcher groups).
 - PAGINA05: converted (camera profile, FFmpeg recording flow, VLC live controls).
 - COLLEGAMENTI: Google Forms/Sheets/Drive link hub with image previews.
@@ -34,7 +35,8 @@ Mapped VBA forms:
 - INDICE
 - PAGINA01
 - PAGINA02
-- PAGINA03
+- COUNTDOWN
+- REPORT
 - PAGINA04
 - PAGINA05
 - COLLEGAMENTI

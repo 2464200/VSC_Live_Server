@@ -1046,5 +1046,6 @@ test('webcam control stays out of managed USERFORM routes while standard pages r
 
   assert.equal(context.isCanonicalUserFormRoute('http://localhost:5500/USERFORM/pages/WEBCAM.html'), false, 'webcam should not be routed to the secondary monitor');
   assert.equal(context.isCanonicalUserFormRoute('http://localhost:5500/USERFORM/pages/webcam.html?mode=preview#camera'), false, 'webcam must remain excluded with query strings and fragments');
-  assert.equal(context.isCanonicalUserFormRoute('http://localhost:5500/USERFORM/pages/pagina03.html'), true, 'valid managed UserForm pages should still be routed');
+  assert.equal(context.isCanonicalUserFormRoute('http://localhost:5500/USERFORM/pages/countdown.html'), true, 'COUNTDOWN should be routed');
+  assert.equal(context.isCanonicalUserFormRoute('http://localhost:5500/USERFORM/pages/countdown-display.html'), true, 'COUNTDOWN display should be routed');
 });

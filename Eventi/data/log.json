@@ -243,5 +243,26 @@
     "timestamp": "2026-12-29T23:38:02.290Z",
     "dj": null,
     "actorDj": "DJ Lucas Berry"
+  },
+  {
+    "id": "008",
+    "stato": "prenotato",
+    "timestamp": "2026-12-30T09:01:58.109Z",
+    "dj": "DJ Daniel West",
+    "actorDj": "DJ Daniel West"
+  },
+  {
+    "id": "008",
+    "stato": "eseguito",
+    "timestamp": "2026-12-30T09:02:04.324Z",
+    "dj": "DJ Daniel West",
+    "actorDj": "DJ Daniel West"
+  },
+  {
+    "id": "008",
+    "stato": "disponibile",
+    "timestamp": "2026-12-30T09:02:26.711Z",
+    "dj": null,
+    "actorDj": "DJ Daniel West"
   }
 ]

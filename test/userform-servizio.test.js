@@ -97,7 +97,7 @@ async function run() {
   assert.equal(operator.document.getElementById('service-operator').hidden, false);
   assert.equal(operator.document.getElementById('service-presentation').hidden, true);
   assert.equal(operator.document.getElementById('prev-form').getAttribute('href'), 'QRCODE.html');
-  assert.equal(operator.document.getElementById('next-form').getAttribute('href'), 'PAGINA03.html');
+  assert.equal(operator.document.getElementById('next-form').getAttribute('href'), '/USERFORM/pages/COUNTDOWN.html');
 
   const defaultMessageInput = operator.document.getElementById('service-default-message');
   defaultMessageInput.value = 'Messaggio predefinito personalizzato';
