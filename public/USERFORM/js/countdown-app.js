@@ -11,6 +11,7 @@
   let rafId = 0;
   let lastActionState = "";
   let audioContext;
+  let browserPublicWindow = null;
 
   const readStorage = (key) => {
     try {
@@ -171,11 +172,36 @@
     const url = new URL("COUNTDOWN_DISPLAY.html", window.location.href);
     if (preview) url.searchParams.set("preview", "1");
     const target = url.href;
-    if (typeof openManagedPage === "function") {
+    if (window.electronAPI?.windowManager?.openSecondaryPage && typeof openManagedPage === "function") {
       openManagedPage(target);
     } else {
-      window.open(target, "_blank", "noopener,noreferrer");
+      if (browserPublicWindow && !browserPublicWindow.closed) {
+        browserPublicWindow.location.href = target;
+        browserPublicWindow.focus();
+      } else {
+        browserPublicWindow = window.open(target, "vsc-countdown-public", "noopener,noreferrer");
+      }
     }
+  };
+
+  const closeDisplay = async () => {
+    const stopCountdown = window.electronAPI?.windowManager?.stopCountdownPublication;
+    if (typeof stopCountdown === "function") {
+      try {
+        const result = await stopCountdown();
+        if (result && !result.success && !["secondary-window-unavailable", "countdown-publication-not-active"].includes(result.reason)) {
+          throw new Error(result.error || "Impossibile terminare la visualizzazione pubblica.");
+        }
+      } catch (error) {
+        setStatus(`Errore visualizzazione pubblica: ${error.message}`);
+        return false;
+      }
+    }
+    if (browserPublicWindow && !browserPublicWindow.closed) {
+      browserPublicWindow.close();
+      browserPublicWindow = null;
+    }
+    return true;
   };
 
   const configureFromForm = () => {
@@ -325,6 +351,9 @@
       core.state.publicVisible = false;
       persistState();
       render();
+      closeDisplay().then((closed) => {
+        if (closed) setStatus("Visualizzazione pubblica terminata.");
+      });
     });
     document.getElementById("show-mini-btn").addEventListener("click", () => {
       const mini = document.getElementById("countdown-mini");

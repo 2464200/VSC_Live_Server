@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     closeDisplayPage: () => ipcRenderer.invoke('bordero-window:close-display'),
     getDisplayStatus: () => ipcRenderer.invoke('bordero-window:display-status'),
     stopServicePublication: () => ipcRenderer.invoke('bordero-window:stop-service-publication'),
+    stopCountdownPublication: () => ipcRenderer.invoke('bordero-window:stop-countdown-publication'),
     restoreSecondaryPage: () => ipcRenderer.invoke('bordero-window:restore-secondary')
   },
   monitorPolicy: {

@@ -1687,6 +1687,20 @@ ipcMain.handle('bordero-window:stop-service-publication', async () => {
   return { success: true };
 });
 
+ipcMain.handle('bordero-window:stop-countdown-publication', async () => {
+  if (!temporarySecondaryWindow || temporarySecondaryWindow.isDestroyed()) {
+    return { success: false, reason: 'secondary-window-unavailable' };
+  }
+
+  const currentUrl = temporarySecondaryWindow.webContents.getURL();
+  if (normalizePathname(currentUrl) !== '/userform/pages/countdown-display.html') {
+    return { success: false, reason: 'countdown-publication-not-active' };
+  }
+
+  await closeTemporarySecondaryWindow();
+  return { success: true };
+});
+
 ipcMain.handle('bordero-window:restore-secondary', async () => {
   try {
     const success = await restoreSecondaryPageBeforeLedDisplay();
