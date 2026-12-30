@@ -1688,38 +1688,29 @@ ipcMain.handle('bordero-window:stop-service-publication', async () => {
 });
 
 ipcMain.handle('bordero-window:stop-countdown-publication', async () => {
-  const temporaryUrl = temporarySecondaryWindow && !temporarySecondaryWindow.isDestroyed()
-    ? temporarySecondaryWindow.webContents.getURL()
-    : '';
-  const persistentUrl = secondaryWindow && !secondaryWindow.isDestroyed()
-    ? secondaryWindow.webContents.getURL()
-    : '';
-  const temporaryIsCountdown = normalizePathname(temporaryUrl) === '/userform/pages/countdown-display.html';
-  const persistentIsCountdown = normalizePathname(persistentUrl) === '/userform/pages/countdown-display.html';
-
-  if (temporaryIsCountdown) {
+  try {
     await closeTemporarySecondaryWindow();
-  } else if (!persistentIsCountdown && temporarySecondaryWindow && !temporarySecondaryWindow.isDestroyed()) {
-    return { success: false, reason: 'countdown-publication-not-active' };
-  }
 
-  if (secondaryWindow && !secondaryWindow.isDestroyed()) {
+    await ensureWindows();
+    if (!secondaryWindow || secondaryWindow.isDestroyed()) {
+      return { success: false, reason: 'secondary-window-unavailable' };
+    }
+
     displayManuallyClosed = false;
-    const restored = await loadInSecondaryWindow(`http://localhost:5500${DISPLAY_PAGE_PATH}`);
+    const displayUrl = `http://localhost:5500${DISPLAY_PAGE_PATH}`;
+    const restored = await loadInSecondaryWindow(displayUrl);
     if (!restored) {
       return { success: false, reason: 'display-restoration-failed' };
     }
-  } else {
-    await ensureWindows();
-    if (secondaryWindow && !secondaryWindow.isDestroyed()) {
-      const restored = await loadInSecondaryWindow(`http://localhost:5500${DISPLAY_PAGE_PATH}`);
-      if (!restored) {
-        return { success: false, reason: 'display-restoration-failed' };
-      }
-    }
-  }
 
-  return { success: true, restoredDisplay: true };
+    secondaryWindow.setFullScreen(true);
+    secondaryWindow.show();
+    secondaryWindow.focus();
+    applyWindowLayout();
+    return { success: true, restoredDisplay: true };
+  } catch (error) {
+    return { success: false, error: error?.message || String(error), reason: 'countdown-close-failed' };
+  }
 });
 
 ipcMain.handle('bordero-window:restore-secondary', async () => {

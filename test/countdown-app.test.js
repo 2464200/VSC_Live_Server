@@ -32,6 +32,9 @@ function createPage() {
         stopCalls += 1;
         return Promise.resolve({ success: true });
       },
+      restoreSecondaryPage() {
+        return Promise.resolve({ success: true });
+      },
     },
   };
   dom.window.confirm = () => true;

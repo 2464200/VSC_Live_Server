@@ -192,12 +192,21 @@
     if (typeof stopCountdown === "function") {
       try {
         const result = await stopCountdown();
-        if (result && !result.success) {
-          throw new Error(result.error || "Impossibile terminare la visualizzazione pubblica.");
+        if (result?.success) {
+          if (browserPublicWindow && !browserPublicWindow.closed) {
+            browserPublicWindow.close();
+            browserPublicWindow = null;
+          }
+          return true;
         }
+        const restoreSecondary = window.electronAPI?.windowManager?.restoreSecondaryPage;
+        if (typeof restoreSecondary === "function") {
+          const restored = await restoreSecondary();
+          if (restored?.success) return true;
+        }
+        setStatus("Ripristino Display richiesto; attendere la conferma della finestra secondaria.");
       } catch (error) {
         setStatus(`Errore visualizzazione pubblica: ${error.message}`);
-        return false;
       }
     }
     if (browserPublicWindow && !browserPublicWindow.closed) {
