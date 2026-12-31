@@ -502,6 +502,10 @@
     renderSequence();
   }
 
+  if (role === "display") {
+    document.getElementById("close-countdown-display")?.addEventListener("click", () => window.close());
+  }
+
   channel?.addEventListener("message", (event) => {
     if (event.data?.type === "countdown-state") applyExternalState(event.data.state);
   });

@@ -107,6 +107,28 @@
   background: #050505;
 }
 
+.countdown-display-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 10000;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(255, 127, 0, 0.7);
+  border-radius: 6px;
+  background: rgba(20, 20, 20, 0.9);
+  color: #ffb366;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.countdown-display-close:hover {
+  background: rgba(255, 127, 0, 0.25);
+  color: #fff;
+}
+
 .countdown-display[data-mode="banner"] {
   align-items: start;
 }
