@@ -6,7 +6,7 @@ param(
     [switch]$NoWait = $false,
     [switch]$NoMonitor = $false,
     [int]$PortOverride = 0,
-    [ValidateRange(1, 600)] [int]$ServerReadyTimeoutSeconds = 60
+    [ValidateRange(1, 600)] [int]$ServerReadyTimeoutSeconds = 120
 )
 
 Write-Host ""

@@ -3,7 +3,7 @@ param(
     [int]$RetryDelaySeconds = 3,
     [switch]$NoWait,
     [switch]$NoMonitor,
-    [ValidateRange(1, 600)] [int]$ServerReadyTimeoutSeconds = 60
+    [ValidateRange(1, 600)] [int]$ServerReadyTimeoutSeconds = 120
 )
 
 $RootPath = $PSScriptRoot

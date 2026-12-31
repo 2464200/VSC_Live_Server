@@ -7,11 +7,11 @@ const net = require('node:net');
 const http = require('node:http');
 const { execFile } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
-const windowsOnly = { skip: process.platform !== 'win32', timeout: 120000 };
+const windowsOnly = { skip: process.platform !== 'win32', timeout: 180000 };
 
 function execute(script, args = []) {
   return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], {
-    windowsHide: true, timeout: 80000
+    windowsHide: true, timeout: 120000
   }, (error, stdout, stderr) => resolve({ code: error?.code || 0, stdout, stderr })));
 }
 async function unusedPort() {
@@ -87,7 +87,7 @@ async function fixture(t, mode) {
         res.end(JSON.stringify(req.url === '/api/health'
           ? { status: 'ok', server: 'unified-server', port: Number(process.env.UNIFIED_PORT) }
           : { ok: true, ping: 'pong' }));
-      }).listen(Number(process.env.UNIFIED_PORT), '127.0.0.1'), mode === 'slow' ? 18000 : 0);
+      }).listen(Number(process.env.UNIFIED_PORT), '127.0.0.1'), mode === 'slow' ? 18000 : mode === 'slow-start' ? 65000 : 0);
     }
   `);
   return { directory, port, pids, script: path.join(directory, 'startup.ps1'), retry: path.join(directory, 'startup-retry.ps1') };
@@ -102,6 +102,15 @@ test('a cold server ready after 18 seconds succeeds on the first retry-wrapper a
   assert.equal(response.server, 'unified-server');
   assert.ok(fs.readFileSync(path.join(sample.directory, 'logs/startup-attempt-1.stdout.log'), 'utf8').includes('Avvio rapido completato'));
   assert.equal(fs.existsSync(path.join(sample.directory, 'logs/startup-attempt-2.stdout.log')), false);
+});
+
+test('the default startup timeout allows a cold server to become ready after 60 seconds', windowsOnly, async (t) => {
+  const sample = await fixture(t, 'slow-start');
+  const result = await execute(sample.retry, ['-NoWait', '-NoMonitor', '-MaxAttempts', '1']);
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /successo al tentativo 1/);
+  const response = await (await fetch(`http://127.0.0.1:${sample.port}/api/health`)).json();
+  assert.equal(response.server, 'unified-server');
 });
 
 test('a listening port is not considered ready until the Eventi API is also available', windowsOnly, async (t) => {
