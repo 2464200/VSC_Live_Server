@@ -137,7 +137,7 @@ async function checkElectronLayout() {
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { media: 'screen' });
     win.webContents.debugger.detach();
   }
-  store.save('day');
+  store.save({ primaryTheme: 'day' });
   const day = await load(primary, '/bordero/pages/admin.html', 'primary');
   assert.equal(day.theme, 'day');
   assert.ok(day.frames.every((frame) => Math.abs(frame.width - day.available) <= 5));

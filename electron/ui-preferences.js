@@ -16,7 +16,7 @@ function registerUiPreferencesHandlers({ ipcMain, store, getWindowRole, onChange
       || !/^\/(?:public\/)?bordero\/pages\/admin\.html$/i.test(url.pathname)) {
       throw new Error('Modifica disponibile in ADMIN sul monitor principale.');
     }
-    const result = { ok: true, ...store.save(payload?.primaryTheme), windowRole: 'primary' };
+    const result = { ok: true, ...store.save(payload), windowRole: 'primary' };
     onChanged?.(result);
     return result;
   });

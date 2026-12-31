@@ -24,14 +24,29 @@ test('theme defaults to night, persists across sessions and stays separate for e
   const a = makeStore(t, 'pc-a');
   const b = makeStore(t, 'pc-b');
   assert.equal(a.store.read().primaryTheme, 'night');
-  a.store.save('day');
+  a.store.save({ primaryTheme: 'day' });
   assert.equal(createMachineUiPreferencesStore(a.file).read().primaryTheme, 'day');
   assert.equal(b.store.read().primaryTheme, 'night');
-  assert.throws(() => a.store.save('unexpected'), /Modalità non valida/);
+  assert.throws(() => a.store.save({ primaryTheme: 'unexpected' }), /Modalità non valida/);
   assert.equal(a.store.read().primaryTheme, 'day');
-  a.store.save('night');
+  a.store.save({ primaryTheme: 'night' });
   assert.equal(a.store.read().primaryTheme, 'night');
   assert.deepEqual(fs.readdirSync(path.dirname(a.file)), ['ui-preferences.json']);
+});
+
+test('next-coreo text and hand scales persist independently and reject out-of-range values', (t) => {
+  const { store, file } = makeStore(t);
+  assert.equal(store.read().nextCoreoTextScale, 100);
+  assert.equal(store.read().nextCoreoHandScale, 100);
+  store.save({ nextCoreoTextScale: 175, nextCoreoHandScale: 225 });
+  assert.deepEqual(createMachineUiPreferencesStore(file).read(), {
+    primaryTheme: 'night',
+    nextCoreoTextScale: 175,
+    nextCoreoHandScale: 225
+  });
+  assert.throws(() => store.save({ nextCoreoTextScale: 251 }), (error) => error.status === 400);
+  assert.equal(store.read().nextCoreoTextScale, 175);
+  assert.equal(store.read().nextCoreoHandScale, 225);
 });
 
 test('local browser preferences share disk state with Electron and reject foreign origins and hosts', async (t) => {
@@ -43,9 +58,9 @@ test('local browser preferences share disk state with Electron and reject foreig
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/preferences`;
-  const save = (theme, headers = {}) => fetch(base, {
+  const save = (preferences, headers = {}) => fetch(base, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ primaryTheme: theme })
+    body: JSON.stringify(typeof preferences === 'string' ? { primaryTheme: preferences } : preferences)
   });
   assert.equal((await save('day')).status, 200);
   assert.equal(createMachineUiPreferencesStore(file).read().primaryTheme, 'day');
@@ -56,9 +71,18 @@ test('local browser preferences share disk state with Electron and reject foreig
     http.get(base, { headers: { Host: 'example.com' } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
   });
   assert.equal(status, 403);
+  const scales = await save({ nextCoreoTextScale: 180, nextCoreoHandScale: 150 });
+  assert.equal(scales.status, 200);
+  assert.equal(createMachineUiPreferencesStore(file).read().nextCoreoTextScale, 180);
+  assert.equal(createMachineUiPreferencesStore(file).read().nextCoreoHandScale, 150);
   const response = await fetch(base);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.equal((await response.json()).primaryTheme, 'day');
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    primaryTheme: 'day',
+    nextCoreoTextScale: 180,
+    nextCoreoHandScale: 150
+  });
 });
 
 function registerNative(store) {
@@ -89,8 +113,10 @@ test('native preference changes are restricted to ADMIN in the actual main windo
   const subframe = event(primary);
   subframe.sender = { mainFrame: {} };
   assert.equal(get(subframe).ok, false);
-  assert.equal(save(event(primary), { primaryTheme: 'day' }).ok, true);
+  assert.equal(save(event(primary), { primaryTheme: 'day', nextCoreoTextScale: 180, nextCoreoHandScale: 200 }).ok, true);
   assert.equal(store.read().primaryTheme, 'day');
+  assert.equal(store.read().nextCoreoTextScale, 180);
+  assert.equal(store.read().nextCoreoHandScale, 200);
   assert.equal(notifications.length, 1);
   assert.equal(get(event(secondary, 'lista-serata')).primaryTheme, 'day');
 });
@@ -105,10 +131,10 @@ async function themePage(t, store, windowRole, page = 'lista-serata', nativeEnab
   w.setInterval = () => 0;
   if (nativeEnabled) w.electronAPI = { uiPreferences: {
     get: async () => ({ ok: true, ...store.read(), windowRole }),
-    set: async ({ primaryTheme }) => ({ ok: true, ...store.save(primaryTheme), windowRole })
+    set: async (preferences) => ({ ok: true, ...store.save(preferences), windowRole })
   } };
   else w.fetch = async (_url, options) => ({ ok: true, json: async () => ({ ok: true,
-    ...(options.method === 'POST' ? store.save(JSON.parse(options.body).primaryTheme) : store.read()) }) });
+    ...(options.method === 'POST' ? store.save(JSON.parse(options.body)) : store.read()) }) });
   w.eval(read('Bordero/js/machine-ui-theme.js'));
   await w.machineUiTheme.refresh();
   return w;
@@ -116,7 +142,7 @@ async function themePage(t, store, windowRole, page = 'lista-serata', nativeEnab
 
 test('same dual-monitor page turns white only in the main window and restores the original night styles', async (t) => {
   const { store } = makeStore(t);
-  store.save('day');
+  store.save({ primaryTheme: 'day' });
   const main = await themePage(t, store, 'primary');
   const secondary = await themePage(t, store, 'secondary');
   const unknown = await themePage(t, store, 'unknown');
@@ -144,7 +170,7 @@ test('same dual-monitor page turns white only in the main window and restores th
 
 test('browser display stays dark and a second local browser reads the same machine preference', async (t) => {
   const { store } = makeStore(t);
-  store.save('day');
+  store.save({ primaryTheme: 'day' });
   const browser = await themePage(t, store, 'primary', 'admin', false);
   const display = await themePage(t, store, 'secondary', 'display', false);
   assert.equal(browser.document.documentElement.dataset.primaryTheme, 'day');
@@ -153,6 +179,16 @@ test('browser display stays dark and a second local browser reads the same machi
   await browser.machineUiTheme.setTheme('night');
   const reopened = await themePage(t, store, 'primary', 'coreografie-corsi', false);
   assert.equal(reopened.machineUiTheme.getCurrent().primaryTheme, 'night');
+});
+
+test('machine UI preferences apply next-coreo scales to display CSS variables', async (t) => {
+  const { store } = makeStore(t);
+  const display = await themePage(t, store, 'secondary', 'display', false);
+  await display.machineUiTheme.setNextCoreoDisplaySettings({ textScale: 175, handScale: 225 });
+  assert.equal(display.document.documentElement.style.getPropertyValue('--next-coreo-text-scale'), '1.75');
+  assert.equal(display.document.documentElement.style.getPropertyValue('--next-coreo-hand-scale'), '2.25');
+  assert.equal(store.read().nextCoreoTextScale, 175);
+  assert.equal(store.read().nextCoreoHandScale, 225);
 });
 
 test('secondary presentation pages preserve their dedicated fullscreen geometry', async (t) => {
@@ -199,7 +235,7 @@ async function adminPage(t, store, unavailable = false) {
     if (pathname === '/api/local-ui/preferences') {
       ok = !unavailable;
       payload = unavailable ? { error: 'servizio locale non disponibile' }
-        : { ok: true, ...(options.method === 'POST' ? store.save(JSON.parse(options.body).primaryTheme) : store.read()) };
+        : { ok: true, ...(options.method === 'POST' ? store.save(JSON.parse(options.body)) : store.read()) };
     } else if (pathname.startsWith('/api/admin/deploy/')) {
       payload.status = { intervalEnabled: false, sessionAutoEnabled: false };
       if (options.method === 'POST') payload.status.intervalEnabled = JSON.parse(options.body).enabled;
@@ -215,7 +251,7 @@ async function adminPage(t, store, unavailable = false) {
   return { w, requests, alerts };
 }
 
-test('full ADMIN initialization preserves existing scroll/deploy/sync controls and saves both theme choices', async (t) => {
+test('full ADMIN initialization preserves existing controls and saves monitor theme and next-coreo scales', async (t) => {
   const { store } = makeStore(t);
   const { w, requests } = await adminPage(t, store);
   assert.ok(w.adminPanel.consoleOutput.includes('✓ Admin Panel initialized'));
@@ -230,6 +266,22 @@ test('full ADMIN initialization preserves existing scroll/deploy/sync controls a
   await tick();
   assert.equal(store.read().primaryTheme, 'night');
   assert.equal(w.document.documentElement.hasAttribute('data-primary-theme'), false);
+  const textScale = w.document.getElementById('next-coreo-text-scale');
+  const handScale = w.document.getElementById('next-coreo-hand-scale');
+  assert.equal(textScale.disabled, false);
+  textScale.value = '175';
+  handScale.value = '200';
+  textScale.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(w.document.getElementById('next-coreo-text-scale-value').textContent, '175%');
+  w.document.getElementById('btn-save-next-coreo-display').click();
+  await tick();
+  assert.equal(store.read().nextCoreoTextScale, 175);
+  assert.equal(store.read().nextCoreoHandScale, 200);
+  assert.equal(w.document.documentElement.style.getPropertyValue('--next-coreo-text-scale'), '1.75');
+  w.document.getElementById('btn-reset-next-coreo-display').click();
+  await tick();
+  assert.equal(store.read().nextCoreoTextScale, 100);
+  assert.equal(store.read().nextCoreoHandScale, 100);
   w.document.getElementById('display-scroll-speed').value = '22';
   w.document.getElementById('btn-save-display-scroll').click();
   assert.equal(w.adminPanel.readDisplayScrollSettings().stepMs, 22);
@@ -254,6 +306,8 @@ test('unavailable machine settings do not interrupt other ADMIN controls or pret
   assert.ok(w.adminPanel.consoleOutput.includes('✓ Admin Panel initialized'));
   assert.equal(w.document.getElementById('btn-primary-theme-day').disabled, true);
   assert.match(w.document.getElementById('primary-theme-status').textContent, /non disponibile/);
+  assert.equal(w.document.getElementById('next-coreo-text-scale').disabled, true);
+  assert.match(w.document.getElementById('next-coreo-display-status').textContent, /non disponibile/);
   w.document.getElementById('btn-save-display-scroll').click();
   assert.equal(w.adminPanel.readDisplayScrollSettings().stepMs, 16);
   assert.equal(store.read().primaryTheme, 'night');

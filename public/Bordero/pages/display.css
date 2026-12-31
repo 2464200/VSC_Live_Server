@@ -52,14 +52,22 @@
 
 .next-coreo-announcement-label {
   color: #ffb366;
-  font-size: clamp(24px, 4vw, 56px);
+  font-size: clamp(
+    calc(24px * var(--next-coreo-text-scale, 1)),
+    calc(4vw * var(--next-coreo-text-scale, 1)),
+    calc(56px * var(--next-coreo-text-scale, 1))
+  );
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .next-coreo-announcement-title {
   max-width: 90vw;
-  font-size: clamp(34px, 7vw, 96px);
+  font-size: clamp(
+    calc(34px * var(--next-coreo-text-scale, 1)),
+    calc(7vw * var(--next-coreo-text-scale, 1)),
+    calc(96px * var(--next-coreo-text-scale, 1))
+  );
   font-weight: 800;
   overflow-wrap: anywhere;
 }
@@ -159,7 +167,11 @@
 .next-coreo-label {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: clamp(12px, 2.6vw, 24px);
+  font-size: clamp(
+    calc(12px * var(--next-coreo-text-scale, 1)),
+    calc(2.6vw * var(--next-coreo-text-scale, 1)),
+    calc(24px * var(--next-coreo-text-scale, 1))
+  );
   color: #fff;
   margin-bottom: 0;
   font-weight: 800;
@@ -187,7 +199,11 @@
   color: #fff;
   text-shadow: 0 0 4px rgba(0, 0, 0, 0.75);
   background-color: rgba(0, 0, 0, 0.25);
-  font-size: clamp(16px, 3.4vw, 34px);
+  font-size: clamp(
+    calc(16px * var(--next-coreo-text-scale, 1)),
+    calc(3.4vw * var(--next-coreo-text-scale, 1)),
+    calc(34px * var(--next-coreo-text-scale, 1))
+  );
   font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   white-space: nowrap;
   font-weight: 600;
@@ -202,7 +218,11 @@
 
 .arrow-side {
   flex: 0 1 auto;
-  font-size: clamp(24px, 4.2vw, 54px);
+  font-size: clamp(
+    calc(24px * var(--next-coreo-hand-scale, 1)),
+    calc(4.2vw * var(--next-coreo-hand-scale, 1)),
+    calc(54px * var(--next-coreo-hand-scale, 1))
+  );
   color: #ffa200;
   animation: arrowBlink 1s infinite ease-in-out;
   text-shadow: 0 0 10px #ffae42, 0 0 20px #ffae42;
@@ -562,7 +582,7 @@
   }
 
   #next-coreo {
-    font-size: 32px;
+    font-size: calc(32px * var(--next-coreo-text-scale, 1));
   }
 
   .serata-badge {
@@ -598,16 +618,28 @@
   }
 
   .next-coreo-label {
-    font-size: clamp(12px, 2.6vw, 20px);
+    font-size: clamp(
+      calc(12px * var(--next-coreo-text-scale, 1)),
+      calc(2.6vw * var(--next-coreo-text-scale, 1)),
+      calc(20px * var(--next-coreo-text-scale, 1))
+    );
   }
 
   #next-coreo {
-    font-size: clamp(16px, 3.4vw, 26px);
+    font-size: clamp(
+      calc(16px * var(--next-coreo-text-scale, 1)),
+      calc(3.4vw * var(--next-coreo-text-scale, 1)),
+      calc(26px * var(--next-coreo-text-scale, 1))
+    );
     padding: 8px 14px;
   }
 
   .arrow-side {
-    font-size: clamp(24px, 4.2vw, 40px);
+    font-size: clamp(
+      calc(24px * var(--next-coreo-hand-scale, 1)),
+      calc(4.2vw * var(--next-coreo-hand-scale, 1)),
+      calc(40px * var(--next-coreo-hand-scale, 1))
+    );
   }
 
   .brani-table {

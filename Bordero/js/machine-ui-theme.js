@@ -8,7 +8,12 @@
   const browserRole = window.name === 'bordero-display-secondary'
     || /\/bordero\/pages\/(display|video-player)\.html$/.test(page)
     || page.startsWith('/led-display/') ? 'secondary' : 'primary';
-  let current = { primaryTheme: 'night', windowRole: native ? 'unknown' : browserRole };
+  let current = {
+    primaryTheme: 'night',
+    nextCoreoTextScale: 100,
+    nextCoreoHandScale: 100,
+    windowRole: native ? 'unknown' : browserRole
+  };
   let refreshPending = null;
 
   function isDedicatedSecondaryPresentation() {
@@ -42,8 +47,12 @@
   function apply(preferences) {
     current = {
       primaryTheme: preferences.primaryTheme === 'day' ? 'day' : 'night',
+      nextCoreoTextScale: Number(preferences.nextCoreoTextScale) || 100,
+      nextCoreoHandScale: Number(preferences.nextCoreoHandScale) || 100,
       windowRole: native ? preferences.windowRole : browserRole
     };
+    document.documentElement.style.setProperty('--next-coreo-text-scale', String(current.nextCoreoTextScale / 100));
+    document.documentElement.style.setProperty('--next-coreo-hand-scale', String(current.nextCoreoHandScale / 100));
     applyMonitorWidth(current.windowRole);
     if (current.windowRole === 'primary' && current.primaryTheme === 'day') {
       if (!document.getElementById('machine-ui-theme-css')) {
@@ -62,16 +71,16 @@
     return { ...current };
   }
 
-  async function request(method, primaryTheme) {
+  async function request(method, payload = {}) {
     let result;
     if (native) {
-      result = await (method === 'POST' ? native.set({ primaryTheme }) : native.get());
+      result = await (method === 'POST' ? native.set(payload) : native.get());
     } else {
       if (!local) throw new Error('Impostazione disponibile nell’app locale di questa macchina.');
       const response = await fetch('/api/local-ui/preferences', {
         method, cache: 'no-store',
         ...(method === 'POST' ? {
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ primaryTheme })
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         } : {})
       });
       result = await response.json();
@@ -89,7 +98,11 @@
   window.machineUiTheme = {
     refresh,
     getCurrent: () => ({ ...current }),
-    setTheme: (theme) => request('POST', theme)
+    setTheme: (theme) => request('POST', { primaryTheme: theme }),
+    setNextCoreoDisplaySettings: (settings) => request('POST', {
+      nextCoreoTextScale: settings?.textScale,
+      nextCoreoHandScale: settings?.handScale
+    })
   };
   native?.onChanged?.(apply);
   if (!native && local) applyMonitorWidth(browserRole);

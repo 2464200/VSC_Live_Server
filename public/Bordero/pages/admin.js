@@ -14,6 +14,7 @@ class AdminPanel {
   async init() {
     this.setupSystemStatus();
     this.setupPrimaryThemeSettings();
+    this.setupNextCoreoDisplaySettings();
     this.setupDisplayScrollSettings();
     this.setupDeployControls();
     this.setupExcelFileSelection();
@@ -997,6 +998,72 @@ class AdminPanel {
       });
     }
     void service.refresh().then(render).catch(showError);
+  }
+
+  setupNextCoreoDisplaySettings() {
+    const textInput = document.getElementById('next-coreo-text-scale');
+    const handInput = document.getElementById('next-coreo-hand-scale');
+    const textValue = document.getElementById('next-coreo-text-scale-value');
+    const handValue = document.getElementById('next-coreo-hand-scale-value');
+    const saveButton = document.getElementById('btn-save-next-coreo-display');
+    const resetButton = document.getElementById('btn-reset-next-coreo-display');
+    const status = document.getElementById('next-coreo-display-status');
+    if (!textInput || !handInput || !textValue || !handValue || !saveButton || !resetButton || !status) return;
+
+    const service = window.machineUiTheme;
+    let canEdit = false;
+    const renderReadout = () => {
+      textValue.textContent = `${textInput.value}%`;
+      handValue.textContent = `${handInput.value}%`;
+    };
+    const renderSettings = (preferences) => {
+      textInput.value = String(preferences.nextCoreoTextScale ?? 100);
+      handInput.value = String(preferences.nextCoreoHandScale ?? 100);
+      renderReadout();
+      canEdit = preferences.windowRole === 'primary';
+      textInput.disabled = handInput.disabled = saveButton.disabled = resetButton.disabled = !canEdit;
+      status.textContent = canEdit
+        ? 'Le modifiche si applicano al Monitor 2 e vengono ricordate su questa macchina.'
+        : 'Apri ADMIN sul monitor principale per modificare queste impostazioni.';
+    };
+    const showError = (error) => {
+      status.textContent = `Impostazioni non disponibili: ${error.message || error}`;
+    };
+    const saveSettings = async (textScale, handScale) => {
+      if (!canEdit || !service) return;
+      saveButton.disabled = resetButton.disabled = true;
+      status.textContent = 'Salvataggio impostazioni...';
+      try {
+        const saved = await service.setNextCoreoDisplaySettings({ textScale, handScale });
+        renderSettings(saved);
+        this.log(`✓ Dimensioni Prossima coreo salvate (scritta: ${saved.nextCoreoTextScale}%, manina: ${saved.nextCoreoHandScale}%)`, 'success');
+        Toast.success('Dimensioni Monitor 2 salvate');
+      } catch (error) {
+        showError(error);
+        logger.error('Errore salvataggio dimensioni Prossima coreo', error);
+        Toast.error('Impossibile salvare le dimensioni del Monitor 2');
+      } finally {
+        saveButton.disabled = resetButton.disabled = !canEdit;
+      }
+    };
+
+    textInput.addEventListener('input', renderReadout);
+    handInput.addEventListener('input', renderReadout);
+    saveButton.addEventListener('click', () => {
+      void saveSettings(Number(textInput.value), Number(handInput.value));
+    });
+    resetButton.addEventListener('click', () => {
+      textInput.value = '100';
+      handInput.value = '100';
+      renderReadout();
+      void saveSettings(100, 100);
+    });
+
+    if (!service) {
+      showError(new Error('riavvia l’app locale e ricarica ADMIN.'));
+      return;
+    }
+    void service.refresh().then(renderSettings).catch(showError);
   }
 
   setupDeployControls() {

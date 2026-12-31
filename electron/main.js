@@ -1640,7 +1640,9 @@ ipcMain.handle('bordero-window:open-primary', async (_event, payload) => {
     }
     const routeResult = await routeUrlByPolicy(targetUrl, 'ipc-open-primary');
     return {
-      success: Boolean(routeResult.primaryUpdated),
+      success: Boolean(routeResult.policy.primary
+        ? routeResult.primaryUpdated
+        : routeResult.policy.secondary && routeResult.secondaryUpdated),
       url: targetUrl,
       primaryUpdated: routeResult.primaryUpdated,
       secondaryUpdated: routeResult.secondaryUpdated

@@ -104,6 +104,30 @@
     </section>
 
     <section class="admin-section">
+      <h2>🔎 Leggibilità “Prossima coreo” — Monitor 2</h2>
+      <p class="display-scroll-help">
+        Regola separatamente la dimensione della scritta e della manina lampeggiante sul display secondario. La scala si combina con la dimensione del monitor ed è ricordata su questa macchina.
+      </p>
+      <div class="display-scroll-grid">
+        <div class="display-scroll-control">
+          <label for="next-coreo-text-scale">Dimensione scritta (etichetta e coreografia)</label>
+          <input type="range" id="next-coreo-text-scale" min="50" max="250" step="5" value="100" disabled />
+          <div class="display-scroll-readout"><span id="next-coreo-text-scale-value">100%</span></div>
+        </div>
+        <div class="display-scroll-control">
+          <label for="next-coreo-hand-scale">Dimensione manina lampeggiante</label>
+          <input type="range" id="next-coreo-hand-scale" min="50" max="250" step="5" value="100" disabled />
+          <div class="display-scroll-readout"><span id="next-coreo-hand-scale-value">100%</span></div>
+        </div>
+      </div>
+      <div class="display-scroll-actions">
+        <button id="btn-save-next-coreo-display" class="btn btn-primary" type="button" disabled>💾 Salva dimensioni</button>
+        <button id="btn-reset-next-coreo-display" class="btn btn-secondary" type="button" disabled>↺ Ripristina default</button>
+      </div>
+      <p id="next-coreo-display-status" class="display-scroll-help" role="status" aria-live="polite">Caricamento impostazioni...</p>
+    </section>
+
+    <section class="admin-section">
       <h2>🎚️ Display Scroll Settings</h2>
       <p class="display-scroll-help">
         Regola il rolling su/giu del monitor Display (stile VBA). Le impostazioni sono salvate e applicate automaticamente alla pagina Display.

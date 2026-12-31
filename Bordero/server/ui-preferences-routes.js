@@ -21,7 +21,7 @@ function createUiPreferencesRouter(store) {
   });
   router.post('/', (req, res, next) => {
     if (!req.is('application/json')) return res.status(415).json({ ok: false, error: 'Formato JSON richiesto.' });
-    try { res.json({ ok: true, ...store.save(req.body?.primaryTheme) }); } catch (error) { next(error); }
+    try { res.json({ ok: true, ...store.save(req.body) }); } catch (error) { next(error); }
   });
   router.use((error, _req, res, _next) => {
     res.status(error.status || 500).json({ ok: false, error: error.message });
